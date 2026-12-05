@@ -1,1 +1,29 @@
+# Cursor / IDE
 .cursor/
+.idea/
+.vscode/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Runtime artifacts
+app/ml_artifacts/*
+!app/ml_artifacts/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
