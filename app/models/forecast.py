@@ -83,3 +83,14 @@ class ForecastBatch(BaseModel):
 class AcceptedResponse(BaseModel):
     accepted: bool
     count: int = Field(ge=0)
+
+
+class Pagination(BaseModel):
+    page: int = Field(ge=1)
+    pageSize: int = Field(ge=1)
+    total: int = Field(ge=0)
+
+
+class ForecastListResponse(BaseModel):
+    items: list[Forecast]
+    pagination: Pagination

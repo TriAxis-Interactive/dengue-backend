@@ -57,6 +57,37 @@ class ForecastingService:
                 return []
             return list(self._batches[-1].items)
 
+    def list_forecasts(
+        self,
+        *,
+        district_code: str | None = None,
+        horizon_days: int | None = None,
+    ) -> list[Forecast]:
+        """Filter latest batch items (OpenAPI listForecasts)."""
+        items = self.latest_items()
+        if district_code is not None:
+            code = district_code.upper()
+            items = [i for i in items if i.districtCode.value == code]
+        if horizon_days is not None:
+            items = [i for i in items if i.horizonDays == horizon_days]
+        return sorted(
+            items,
+            key=lambda i: (i.districtCode.value, i.horizonDays),
+        )
+
+    def get_forecast(
+        self,
+        district_code: str,
+        *,
+        horizon_days: int = 14,
+    ) -> Forecast | None:
+        """Return one district forecast for a horizon (OpenAPI getForecastByDistrict)."""
+        code = district_code.upper()
+        for item in self.latest_items():
+            if item.districtCode.value == code and item.horizonDays == horizon_days:
+                return item
+        return None
+
     def clear(self) -> None:
         """Reset store (tests)."""
         with self._lock:
