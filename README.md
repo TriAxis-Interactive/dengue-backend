@@ -1,135 +1,195 @@
 # dengue-backend
 
-API and orchestration service for the Dengue Early-Warning system.
+API and orchestration hub for the **Dengue Early-Warning** system (Sri Lanka).
 
-This FastAPI (or equivalent) backend is the hub between citizens, authorities, storage, and ML. It exposes APIs, routes media, and delivers model results without owning training itself.
+This FastAPI service sits between citizens, health authorities, object storage, and ML. It accepts citizen reports, mediates photo access for CNN jobs, ingests forecast and CNN batches from `dengue-ml`, and serves public reads to `dengue-web` / `dengue-mobile`.
 
-## Team ownership (avoid merge conflicts)
+**It does not train models.** Training and batch inference live in [`dengue-ml`](https://github.com/TriAxis-Interactive/dengue-ml). API shapes are pinned to [`dengue-shared` `v0.1.0`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.0).
 
-| Member | GitHub | Primary focus outside this repo | Role on `dengue-backend` |
-|--------|--------|----------------------------------|---------------------------|
-| **ashmax77** | ashmax77 | `dengue-ml` | Internal ML ingest, CNN/forecast write paths, S3 access for ML jobs, model download |
-| **ssg1113** | ssg1113 | `dengue-web`, `dengue-mobile` | Public read/write APIs the UIs call, end-user auth surface, CORS / client-facing errors |
+---
 
-Both pin contracts from `dengue-shared`. Neither should casually edit the other’s owned files below—coordinate on **shared** files only.
+## At a glance
 
-### ashmax77 owns
+| Concern | Status |
+|---------|--------|
+| Public forecasts (`GET /forecasts`) | **Implemented** — latest ingested batch |
+| ML forecast ingest (`POST /internal/ml/forecasts`) | **Implemented** — `serviceAuth` |
+| Reports + photo upload | **Implemented** — local `UPLOAD_DIR` (+ optional S3) |
+| CNN pending / results / HITL | **Implemented** |
+| Health / ready | **Implemented** |
+| `GET /alerts` | **Not implemented yet** |
+| Durable DB (Postgres) | **Not yet** — in-memory stores (cleared on restart) |
+| End-user JWT enforcement | **Placeholder** — forecast GETs work without JWT for local verify |
 
-**API paths**
+---
 
-- `GET /internal/ml/photos/pending`
-- `POST /internal/ml/cnn-results`
-- `POST /internal/ml/forecasts`
+## What this service does
 
-**Files / areas**
+### 1. Public API for apps
 
-| Path | Why |
-|------|-----|
-| `app/api/endpoints/cnn.py` | Prefer **internal** CNN result ingest; keep public GET thin or hand off to ssg1113 if split later |
-| `app/services/cnn_service.py` | Pending photo jobs, signed URLs for ML, persist CNN results |
-| `app/services/forecasting_service.py` | Accept forecast batches from `dengue-ml`, store for later reads |
-| `app/models/forecast.py` | Pydantic models for ML → backend forecast payloads |
-| `app/ml_artifacts/` | Runtime model artifact directory (gitignored content) |
-| `scripts/download_models.py` | Fetch exported model versions at deploy/startup |
-| `tests/test_forecast.py` | Tests for forecast **ingest** / internal ML paths |
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/v1/health`, `/v1/ready` | Liveness / readiness |
+| `GET` | `/v1/forecasts` | Latest district forecasts (filter `horizonDays`) |
+| `GET` | `/v1/forecasts/{districtCode}` | Single-district forecast |
+| `POST` | `/v1/reports` | Multipart citizen report + photo |
+| `GET` | `/v1/reports`, `/v1/reports/{reportId}` | List / detail |
+| `GET` | `/v1/reports/{reportId}/cnn` | CNN analysis on a report |
+| `POST` | `/v1/reports/{reportId}/cnn-review` | Authority HITL label correction |
 
-**Also owns (conceptually)**
+Evidence: `app/api/endpoints/forecast.py`, `reports.py`, `health.py` · tests `tests/test_public_forecasts.py`, `tests/test_reports.py`, `tests/test_hitl.py`.
 
-- S3 **read** path used by ML (signed/mediated photo URLs)
-- Wiring from cron / `dengue-ml` service auth (`serviceAuth`)
+### 2. Internal ML gateway (`serviceAuth`)
 
-### ssg1113 owns
+| Method | Path | Purpose |
+|--------|------|---------|
+| `POST` | `/v1/internal/ml/forecasts` | Accept `ForecastBatch` from `dengue-ml` |
+| `GET` | `/v1/internal/ml/photos/pending` | Photos waiting for CNN |
+| `POST` | `/v1/internal/ml/cnn-results` | Accept CNN result batch |
+| `GET` | `/v1/internal/ml/cnn-reviews/export` | Export HITL reviews for retrain |
+| `GET` | `/v1/media/reports/{reportId}/photo` | Serve stored photo bytes to ML |
 
-**API paths**
+Evidence: `app/api/endpoints/ml_forecasts.py`, `cnn.py`, `reports.py` · tests `tests/test_forecast.py`, `tests/test_cnn.py`, `tests/test_hitl.py`.
 
-- `GET /health`, `GET /ready`
-- `GET /forecasts`, `GET /forecasts/{districtCode}`
-- `GET /reports`, `POST /reports`, `GET /reports/{reportId}`
-- `GET /reports/{reportId}/cnn` (UI-facing read)
-- `GET /alerts`
+Auth: `Authorization: Bearer <SERVICE_TOKEN>` via `app/core/security.py` / `app/api/deps.py`.
 
-**Files / areas**
+### 3. Photo + CNN orchestration
 
-| Path | Why |
-|------|-----|
-| `app/api/endpoints/health.py` | Liveness/readiness for clients and deploy |
-| `app/api/endpoints/reports.py` | Citizen upload + list/detail for web & mobile |
-| `app/api/endpoints/forecast.py` | **Public GET** forecasts for the dashboard |
-| `app/services/report_service.py` | Create report, store photo via backend→S3, list/get for UIs |
-| `app/models/report.py` | Pydantic models for public report request/response |
-| `tests/test_reports.py` | Tests for public report APIs |
-| `.env.example` (client-relevant vars) | Document `API` URL / CORS-related settings for web & mobile |
+```mermaid
+flowchart LR
+  M[dengue-mobile / web] -->|POST /reports| B[dengue-backend]
+  B --> U[UPLOAD_DIR / S3]
+  B --> Q[CNN pending queue]
+  ML[dengue-ml] -->|GET pending| B
+  ML -->|fetch photoUrl| U
+  ML -->|POST cnn-results| B
+  B --> W[dengue-web report CNN]
+```
 
-**Also owns (conceptually)**
+Uploading a report **enqueues** a pending CNN job. ML polls, scores, and posts results; the web dashboard reads them on the report.
 
-- End-user `bearerAuth` flows the UIs need
-- CORS and client-friendly error shapes for web/mobile
-- S3 **upload** path for citizen photos (`POST /reports`)
+### 4. Forecast handoff
 
-### Shared — touch carefully (coordinate before editing)
+```mermaid
+flowchart LR
+  ML[dengue-ml publish] -->|POST /internal/ml/forecasts| B[dengue-backend]
+  B --> S[In-memory latest batch]
+  W[dengue-web] -->|GET /forecasts| B
+```
 
-| Path | Rule |
+## How we evaluate that it works
+
+| Check | Evidence |
+|-------|----------|
+| Forecast ingest → public read | `tests/test_forecast.py` + `tests/test_public_forecasts.py` |
+| Report upload → pending → CNN result | `tests/test_reports.py`, `tests/test_cnn.py` |
+| HITL review + export | `tests/test_hitl.py` |
+| Manual smoke | Publish from `dengue-ml`, then `GET /v1/forecasts?horizonDays=7` returns 25 districts |
+
+**Known limitation:** forecast and report stores are **in-memory** (`app/services/forecasting_service.py`, `report_service.py`). A process restart clears them until ML / clients republish. Durable Postgres is the next production hardening step.
+
+---
+
+
+### ssg1113 — files
+
+| Path | Role |
 |------|------|
-| `app/main.py` | Only add `include_router(...)` lines; do not dump business logic here. One small PR per router. |
-| `app/api/deps.py` | Agree on dependency signatures (auth, DB session) before changing. |
-| `app/core/config.py` | Add new env vars in a dedicated PR; don’t rename existing keys without telling the other. |
-| `app/core/security.py` | ashmax77: service tokens for ML; ssg1113: user JWT — keep helpers separate. |
-| `app/core/logging.py` | Shared utility; avoid drive-by refactors. |
-| `requirements.txt`, `Dockerfile` | Batch dependency changes; announce in PR description. |
-| DB migrations / schema (when added) | **One owner per migration.** Agree columns using `dengue-shared` enums first. |
+| `app/api/endpoints/health.py` | Health / ready |
+| `app/api/endpoints/forecast.py` | Public forecast GETs |
+| `app/api/endpoints/reports.py` | Reports + HITL + media (coordinate with ML paths) |
+| `app/services/report_service.py` | Create/list reports, enqueue CNN |
 
-### Branch & PR habits
+### Shared — coordinate before editing
 
-- ashmax77 branches: `backend/ml-…` (e.g. `backend/ml-cnn-ingest`)
-- ssg1113 branches: `backend/public-…` (e.g. `backend/public-reports-api`)
-- Prefer **separate PRs** per owner; merge often.
-- Do not both edit `main.py` / `config.py` / `deps.py` in long-lived branches at the same time.
-- Fake the other side: ashmax77 can ingest forecasts/CNN before the UI exists; ssg1113 can return empty lists before ML is ready. Shapes stay locked to `dengue-shared` OpenAPI.
+`app/main.py`, `app/api/deps.py`, `app/core/config.py`, `app/core/security.py`, `requirements.txt`, future DB migrations.
 
-### Quick “who do I ask?”
+**Branches:** `backend/ml-…` (ashmax77) · `backend/public-…` (ssg1113). Prefer separate PRs.
 
-| Question | Owner |
-|----------|--------|
-| Why doesn’t the dashboard see forecasts? | ssg1113 (GET) + ashmax77 (was batch posted?) |
-| Photo upload from mobile broken? | ssg1113 |
-| ML can’t pull pending photos / post CNN? | ashmax77 |
-| OpenAPI field / enum changed? | Agree in `dengue-shared`, then both bump pin |
-| Conflict on `main.py`? | Rebase; keep only your `include_router` hunk |
+---
 
-## What this repo does
+## Tech stack
 
-- **Public / internal APIs** — Forecast, citizen reports, CNN-related endpoints, and health checks for web and mobile.
-- **Citizen photo flow** — Accept uploads from `dengue-mobile`, store them in S3, and make them available to `dengue-ml` for CNN analysis when requested.
-- **ML results gateway** — Receive prediction and CNN outputs from `dengue-ml` and serve them to `dengue-web` (and mobile notifications where needed).
-- **Auth, config, and logging** — Centralize security and runtime configuration for the apps that call this service.
-- **Model artifact loading** — Download specific exported model versions at deploy or startup for inference-facing paths when required.
+| Piece | Choice |
+|-------|--------|
+| Framework | FastAPI + Uvicorn |
+| Validation | Pydantic v2 + pydantic-settings |
+| Uploads | python-multipart · Pillow |
+| Optional object storage | boto3 (when `S3_BUCKET` set) |
+| Tests | pytest + httpx |
 
-## What this repo does not do
+See `requirements.txt`.
 
-- Train forecasting or CNN models (that stays in `dengue-ml`)
-- Own the long-term UI for authorities (`dengue-web`) or citizen capture UX (`dengue-mobile`)
-- Act as the canonical contract store (API shape is aligned with `dengue-shared`)
-
-## Scaffold status
-
-Most endpoint/service files are still **empty stubs** on purpose. Fill in behind your ownership lines only. Do not restructure folders without agreeing first.
-
-**Implemented:**
-- `POST /v1/internal/ml/forecasts` (ashmax77) — `ForecastBatch` ingest + `serviceAuth`; in-memory store (`ml_forecasts.py`).
-- `GET /v1/internal/ml/photos/pending`, `POST /v1/internal/ml/cnn-results` — CNN job queue + result ingest (`cnn.py`).
-- `POST /v1/reports` (multipart photo) — stores file under `UPLOAD_DIR`, sets `photoUrl`, **enqueues CNN pending**.
-- `GET /v1/media/reports/{id}/photo` — ML download of stored photo.
-- `GET /v1/forecasts`, `GET /v1/forecasts/{districtCode}`, `GET /v1/health|/ready` — public reads over the latest batch (OpenAPI `v0.1.0`; JWT optional later).
-
-Org-wide rules (branches, secrets, contract tags, handoff): `dengue-shared/CONTRIBUTING.md`.
+---
 
 ## Pinned contract
 
-Pinned: **`dengue-shared` git tag `v0.1.0`** ([ADR 008](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.0/docs/decisions/008-lock-openapi-v0.1.0-web-aligns.md)).  
-Repo: https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.0  
-Implement only paths in that tag’s `openapi/openapi.yaml`. Bump both owners together for a newer tag.
+**`dengue-shared` tag [`v0.1.0`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.0)** ([ADR 008](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.0/docs/decisions/008-lock-openapi-v0.1.0-web-aligns.md)).
 
-## Local notes (later)
+Implement only paths in that tag’s `openapi/openapi.yaml`. Bump owners together for a newer tag.
 
-- Copy `.env.example` → `.env`. Never commit real keys.
-- Web/mobile need this API’s public base URL; ML needs service credentials for `/internal/ml/*` only.
+System overview: [`dengue-shared` README](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka#readme).
+
+---
+
+## Local run
+
+```bash
+cd dengue-backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env   # set SERVICE_TOKEN; align with dengue-ml
+uvicorn app.main:app --reload --port 8000
+```
+
+OpenAPI docs: `http://127.0.0.1:8000/docs`.
+
+### Important env vars (`.env.example`)
+
+| Variable | Purpose |
+|----------|---------|
+| `API_PREFIX` | Default `/v1` |
+| `SERVICE_TOKEN` | Bearer token for `/internal/ml/*` (must match `dengue-ml`) |
+| `JWT_SECRET` / `JWT_ALGORITHM` | Reserved for end-user auth |
+| `PUBLIC_BASE_URL` | Base used in `photoUrl` returned to ML (reachable from the ML host) |
+| `UPLOAD_DIR` | Local photo store |
+| `S3_*` / `AWS_*` | Optional private object storage |
+| `CORS_ORIGINS` | e.g. `http://localhost:3000,http://localhost:8081` |
+| `HITL_REVIEWS_DIR` | HITL review persistence directory |
+
+---
+
+## Layout
+
+```text
+app/
+  api/endpoints/   # health, forecast, ml_forecasts, cnn, reports
+  services/        # forecasting, cnn, reports, s3_storage, hitl
+  models/          # Pydantic request/response models
+  core/            # config, security, logging
+tests/             # pytest suite for public + internal paths
+data/uploads/      # local photos (gitignored content)
+```
+
+---
+
+## What this repo does not do
+
+- Train forecasting or CNN models (`dengue-ml`)  
+- Host the authority or citizen UIs (`dengue-web`, `dengue-mobile`)  
+- Own the canonical OpenAPI source (`dengue-shared`)  
+
+---
+
+## Delivery status
+
+| Item | Status |
+|------|--------|
+| Forecast ingest + public GET | Done (in-memory) |
+| Reports + photo + CNN loop | Done (in-memory + local/S3 files) |
+| HITL review + ML export | Done |
+| Alerts API | Pending |
+| JWT-enforced public routes | Pending |
+| Postgres / durable queue | Pending |
+| Dockerfile / `scripts/download_models.py` | Scaffold placeholders |
