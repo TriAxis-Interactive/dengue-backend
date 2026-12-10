@@ -45,6 +45,8 @@ class PendingPhotoJob(BaseModel):
     photoUrl: str
     districtCode: Optional[DistrictCode] = None
     createdAt: datetime
+    s3Key: Optional[str] = None
+    s3Bucket: Optional[str] = None
 
 
 class PendingPhotoListResponse(BaseModel):

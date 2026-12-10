@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     # Public base used when building photoUrl for ML download (no trailing slash)
     public_base_url: str = "http://127.0.0.1:8000/v1"
     upload_dir: str = "data/uploads"
+    # Optional S3 (ADR 003). When s3_bucket is set, report photos are also uploaded.
+    s3_bucket: str = ""
+    s3_region: str = ""
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:
