@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.endpoints import forecast, health, ml_forecasts
+from app.api.endpoints import cnn, forecast, health, ml_forecasts
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -67,7 +67,8 @@ async def http_exception_handler(
 app.include_router(health.router, prefix=settings.api_prefix)
 app.include_router(forecast.router, prefix=settings.api_prefix)
 
-# ashmax77: internal ML forecast ingest
+# ashmax77: internal ML forecast + CNN ingest
 app.include_router(ml_forecasts.router, prefix=settings.api_prefix)
+app.include_router(cnn.router, prefix=settings.api_prefix)
 
 # ssg1113: reports / alerts / JWT later
