@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.models.cnn import CnnAnalysis
 from app.models.forecast import DistrictCode, Pagination
+from app.models.hitl import CnnLabelReview
 
 
 class ReportStatus(str, Enum):
@@ -37,6 +38,8 @@ class Report(BaseModel):
     createdAt: datetime
     updatedAt: datetime
     cnn: Optional[CnnAnalysis] = None
+    needsReview: bool = False
+    cnnReview: Optional[CnnLabelReview] = None
 
 
 class ReportListResponse(BaseModel):
