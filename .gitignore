@@ -1,5 +1,7 @@
 # Cursor / IDE
 .cursor/
+.cursor/**
+**/.cursor/
 .idea/
 .vscode/
 
