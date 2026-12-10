@@ -13,6 +13,7 @@ from app.models.cnn import PendingPhotoJob
 from app.models.forecast import DistrictCode
 from app.models.report import GeoPoint, Report, ReportStatus
 from app.services.cnn_service import cnn_service
+from app.services.hitl_service import hitl_service
 from app.services.s3_storage import put_report_photo
 
 logger = logging.getLogger(__name__)
@@ -95,15 +96,23 @@ class ReportService:
             if report is None:
                 return None
             cnn = cnn_service.get_result(report_id)
+            updates: dict = {}
             if cnn is not None:
-                return report.model_copy(
-                    update={
+                updates.update(
+                    {
                         "cnn": cnn,
                         "status": ReportStatus.analyzed,
                         "updatedAt": datetime.now(timezone.utc),
                     }
                 )
-            return report
+            report = report.model_copy(update=updates) if updates else report
+        review = hitl_service.get_review(report_id)
+        return report.model_copy(
+            update={
+                "cnnReview": review,
+                "needsReview": hitl_service.needs_review(report),
+            }
+        )
 
     def list_reports(self) -> list[Report]:
         with self._lock:
