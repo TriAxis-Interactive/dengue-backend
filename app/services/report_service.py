@@ -13,6 +13,7 @@ from app.models.cnn import PendingPhotoJob
 from app.models.forecast import DistrictCode
 from app.models.report import GeoPoint, Report, ReportStatus
 from app.services.cnn_service import cnn_service
+from app.services.s3_storage import put_report_photo
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,12 @@ class ReportService:
         photo_path.write_bytes(photo_bytes)
 
         photo_url = f"{cfg.public_base_url.rstrip('/')}/media/reports/{report_id}/photo"
+        s3_key = put_report_photo(
+            settings=cfg,
+            report_id=str(report_id),
+            photo_bytes=photo_bytes,
+            suffix=suffix,
+        )
         report = Report(
             id=report_id,
             status=ReportStatus.queued,
@@ -71,6 +78,8 @@ class ReportService:
                 photoUrl=photo_url,
                 districtCode=district_code,
                 createdAt=now,
+                s3Key=s3_key,
+                s3Bucket=(cfg.s3_bucket or None) if s3_key else None,
             )
         )
         logger.info(
