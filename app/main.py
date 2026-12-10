@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.endpoints import cnn, forecast, health, ml_forecasts
+from app.api.endpoints import cnn, forecast, health, ml_forecasts, reports
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -71,4 +71,7 @@ app.include_router(forecast.router, prefix=settings.api_prefix)
 app.include_router(ml_forecasts.router, prefix=settings.api_prefix)
 app.include_router(cnn.router, prefix=settings.api_prefix)
 
-# ssg1113: reports / alerts / JWT later
+# Reports (photo upload enqueues CNN pending — ashmax77/ssg1113 shared handoff)
+app.include_router(reports.router, prefix=settings.api_prefix)
+
+# ssg1113: alerts / JWT later
