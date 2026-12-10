@@ -117,6 +117,8 @@ Most endpoint/service files are still **empty stubs** on purpose. Fill in behind
 **Implemented:**
 - `POST /v1/internal/ml/forecasts` (ashmax77) — `ForecastBatch` ingest + `serviceAuth`; in-memory store (`ml_forecasts.py`).
 - `GET /v1/internal/ml/photos/pending`, `POST /v1/internal/ml/cnn-results` — CNN job queue + result ingest (`cnn.py`).
+- `POST /v1/reports` (multipart photo) — stores file under `UPLOAD_DIR`, sets `photoUrl`, **enqueues CNN pending**.
+- `GET /v1/media/reports/{id}/photo` — ML download of stored photo.
 - `GET /v1/forecasts`, `GET /v1/forecasts/{districtCode}`, `GET /v1/health|/ready` — public reads over the latest batch (OpenAPI `v0.1.0`; JWT optional later).
 
 Org-wide rules (branches, secrets, contract tags, handoff): `dengue-shared/CONTRIBUTING.md`.

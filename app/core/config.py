@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"
     cors_origins: str = "http://localhost:3000,http://localhost:8081"
+    # Public base used when building photoUrl for ML download (no trailing slash)
+    public_base_url: str = "http://127.0.0.1:8000/v1"
+    upload_dir: str = "data/uploads"
 
     @property
     def cors_origin_list(self) -> list[str]:

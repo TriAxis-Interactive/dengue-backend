@@ -25,6 +25,7 @@ build/
 # Runtime artifacts
 app/ml_artifacts/*
 !app/ml_artifacts/.gitkeep
+data/uploads/
 
 # OS
 .DS_Store

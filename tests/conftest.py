@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.main import app
 from app.services.cnn_service import cnn_service
 from app.services.forecasting_service import forecasting_service
+from app.services.report_service import report_service
 
 SERVICE_TOKEN = "test-ml-service-token"
 
@@ -17,9 +18,11 @@ def _reset_state(monkeypatch: pytest.MonkeyPatch):
     get_settings.cache_clear()
     forecasting_service.clear()
     cnn_service.clear()
+    report_service.clear()
     yield
     forecasting_service.clear()
     cnn_service.clear()
+    report_service.clear()
     get_settings.cache_clear()
 
 
