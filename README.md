@@ -120,7 +120,9 @@ Org-wide rules (branches, secrets, contract tags, handoff): `dengue-shared/CONTR
 
 ## Pinned contract
 
-Implement against `dengue-shared` OpenAPI **`v0.1.0`** (or a newer tag both of you agree on).
+Pinned: **`dengue-shared` git tag `v0.1.0`** ([ADR 008](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.0/docs/decisions/008-lock-openapi-v0.1.0-web-aligns.md)).  
+Repo: https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.0  
+Implement only paths in that tag’s `openapi/openapi.yaml`. Bump both owners together for a newer tag.
 
 ## Local notes (later)
 
