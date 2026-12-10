@@ -1,1 +1,0 @@
-"""dengue-backend application package."""
