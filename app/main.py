@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.endpoints import ml_forecasts
+from app.api.endpoints import forecast, health, ml_forecasts
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -63,7 +63,11 @@ async def http_exception_handler(
     )
 
 
+# Public reads (needed for dashboard live bind; originally ssg1113)
+app.include_router(health.router, prefix=settings.api_prefix)
+app.include_router(forecast.router, prefix=settings.api_prefix)
+
 # ashmax77: internal ML forecast ingest
 app.include_router(ml_forecasts.router, prefix=settings.api_prefix)
 
-# ssg1113: add public routers here in separate PRs (health, forecasts GET, reports)
+# ssg1113: reports / alerts / JWT later
