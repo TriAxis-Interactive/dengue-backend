@@ -112,7 +112,9 @@ Both pin contracts from `dengue-shared`. Neither should casually edit the other�
 
 ## Scaffold status
 
-Endpoint/service files are **empty stubs** on purpose. Fill in behind your ownership lines only. Do not restructure folders without agreeing first.
+Most endpoint/service files are still **empty stubs** on purpose. Fill in behind your ownership lines only. Do not restructure folders without agreeing first.
+
+**Implemented (ashmax77):** `POST /v1/internal/ml/forecasts` — accepts OpenAPI `ForecastBatch`, requires `serviceAuth` (`SERVICE_TOKEN`), returns `202 AcceptedResponse`, stores batches in memory for later public GET wiring. Router lives in `app/api/endpoints/ml_forecasts.py` so it does not collide with ssg1113’s public `forecast.py`.
 
 Org-wide rules (branches, secrets, contract tags, handoff): `dengue-shared/CONTRIBUTING.md`.
 
