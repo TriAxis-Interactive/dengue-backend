@@ -14,8 +14,20 @@ SERVICE_TOKEN = "test-ml-service-token"
 
 
 @pytest.fixture(autouse=True)
-def _reset_state(monkeypatch: pytest.MonkeyPatch):
+def _reset_state(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    hub = tmp_path / "hub"
+    uploads = tmp_path / "uploads"
+    hitl = tmp_path / "hitl"
+    hub.mkdir()
+    uploads.mkdir()
+    hitl.mkdir()
     monkeypatch.setenv("SERVICE_TOKEN", SERVICE_TOKEN)
+    monkeypatch.setenv("HUB_DATA_DIR", str(hub))
+    monkeypatch.setenv("UPLOAD_DIR", str(uploads))
+    monkeypatch.setenv("HITL_REVIEWS_DIR", str(hitl))
+    monkeypatch.setenv("S3_BUCKET", "")
+    monkeypatch.setenv("PHOTO_LOCAL_CACHE", "true")
+    monkeypatch.setenv("CNN_DELIVERY", "pull")
     get_settings.cache_clear()
     forecasting_service.clear()
     cnn_service.clear()

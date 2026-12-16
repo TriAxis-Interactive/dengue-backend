@@ -10,6 +10,7 @@ from app.models.cnn import (
 )
 from app.models.forecast import Pagination
 from app.services.cnn_service import cnn_service
+from app.services.image_delivery import list_pending_for_ml
 
 router = APIRouter(prefix="/internal/ml", tags=["internal-ml"])
 
@@ -17,6 +18,7 @@ router = APIRouter(prefix="/internal/ml", tags=["internal-ml"])
 @router.get(
     "/photos/pending",
     response_model=PendingPhotoListResponse,
+    response_model_exclude_none=True,
     summary="List photos pending CNN analysis",
     operation_id="listPendingCnnPhotos",
 )
@@ -25,7 +27,7 @@ def list_pending_cnn_photos(
     page: int = Query(default=1, ge=1),
     pageSize: int = Query(default=50, ge=1, le=200),
 ) -> PendingPhotoListResponse:
-    items = cnn_service.list_pending()
+    items = list_pending_for_ml(cnn_service.list_pending())
     total = len(items)
     start = (page - 1) * pageSize
     end = start + pageSize

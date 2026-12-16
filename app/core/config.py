@@ -17,17 +17,31 @@ class Settings(BaseSettings):
     service_token: str = "change-me-ml-service"
     jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"
-    cors_origins: str = "http://localhost:3000,http://localhost:8081"
+    cors_origins: str = (
+        "http://localhost:3000,http://localhost:8081,"
+        "http://127.0.0.1:8081,http://localhost:19006"
+    )
     # Public base used when building photoUrl for ML download (no trailing slash)
     public_base_url: str = "http://127.0.0.1:8000/v1"
     upload_dir: str = "data/uploads"
-    # Optional S3 (ADR 003). When s3_bucket is set, report photos are also uploaded.
+    # When S3_BUCKET is unset, local UPLOAD_DIR is the photo store (dev).
+    # When set, S3 is source of truth; local disk is optional cache.
+    photo_local_cache: bool = True
     s3_bucket: str = ""
     s3_region: str = ""
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""
     # HITL CNN reviews (ADR 005) — append-only JSONL for ML export
     hitl_reviews_dir: str = "data/hitl"
+    # JSON hub stores (v1 durability; swap for a DB later without API changes)
+    hub_data_dir: str = "data/hub"
+    # CNN image delivery: pull (today's ML loop) | push (reserved hook)
+    cnn_delivery: str = "pull"
+    cnn_push_url: str = ""
+    # Flow 1 prep — weekly case/weather drop + future ML trigger (no ML call yet)
+    weekly_cases_drop_path: str = "data/incoming/weekly_cases.csv"
+    weekly_weather_drop_path: str = "data/incoming/weekly_weather.csv"
+    ml_ingest_trigger_url: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -5,7 +5,7 @@ from typing import Annotated, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
 from app.api.deps import ServiceAuth
 from app.core.config import get_settings
@@ -18,6 +18,7 @@ from app.models.hitl import (
 from app.models.report import Report, ReportListResponse, ReportStatus
 from app.services.hitl_service import hitl_service
 from app.services.report_service import report_service
+from app.services.s3_storage import PhotoStorageError
 
 router = APIRouter(tags=["reports"])
 
@@ -45,17 +46,24 @@ async def create_report(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "validation_error", "message": "photo is empty"},
         )
-    return report_service.create_report(
-        latitude=latitude,
-        longitude=longitude,
-        photo_bytes=raw,
-        photo_filename=photo.filename,
-        accuracy_meters=accuracyMeters,
-        district_code=districtCode,
-        notes=notes,
-        captured_at=capturedAt,
-        settings=cfg,
-    )
+    try:
+        return report_service.create_report(
+            latitude=latitude,
+            longitude=longitude,
+            photo_bytes=raw,
+            photo_filename=photo.filename,
+            photo_content_type=photo.content_type,
+            accuracy_meters=accuracyMeters,
+            district_code=districtCode,
+            notes=notes,
+            captured_at=capturedAt,
+            settings=cfg,
+        )
+    except PhotoStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "storage_error", "message": str(exc)},
+        ) from exc
 
 
 @router.get(
@@ -175,11 +183,12 @@ def export_cnn_label_reviews(
     summary="Serve stored report photo (ML download)",
     include_in_schema=False,
 )
-def get_report_photo(reportId: UUID) -> FileResponse:
-    path = report_service.photo_path(reportId)
-    if path is None or not path.is_file():
+def get_report_photo(reportId: UUID) -> Response:
+    loaded = report_service.load_photo_bytes(reportId)
+    if loaded is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "not_found", "message": "photo not found"},
         )
-    return FileResponse(path)
+    body, content_type = loaded
+    return Response(content=body, media_type=content_type)

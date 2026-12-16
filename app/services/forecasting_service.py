@@ -1,6 +1,6 @@
 """Accept forecast batches from dengue-ml and hold them for later reads.
 
-Persistence is in-memory for Phase 1 so public GET can wire up later without DB.
+Persistence is JSON under HUB_DATA_DIR (v1). Public GET shapes stay unchanged.
 """
 
 from __future__ import annotations
@@ -9,8 +9,11 @@ import logging
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
+from app.core.config import get_settings
 from app.models.forecast import Forecast, ForecastBatch
+from app.services.json_store import read_json, write_json
 
 logger = logging.getLogger(__name__)
 
@@ -24,14 +27,54 @@ class StoredBatch:
 
 
 class ForecastingService:
-    """Thread-safe in-memory forecast store."""
+    """Thread-safe forecast store with JSON durability."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._batches: list[StoredBatch] = []
+        self._loaded = False
+
+    def _path(self) -> Path:
+        return Path(get_settings().hub_data_dir) / "forecasts.json"
+
+    def _ensure_loaded(self) -> None:
+        if not self._loaded:
+            self.reload()
+
+    def reload(self) -> None:
+        payload = read_json(self._path(), {"batches": []})
+        batches: list[StoredBatch] = []
+        for raw in payload.get("batches") or []:
+            items = [Forecast.model_validate(item) for item in raw.get("items") or []]
+            batches.append(
+                StoredBatch(
+                    model_version=raw["model_version"],
+                    generated_at=datetime.fromisoformat(raw["generated_at"]),
+                    received_at=datetime.fromisoformat(raw["received_at"]),
+                    items=items,
+                )
+            )
+        with self._lock:
+            self._batches = batches
+            self._loaded = True
+
+    def _persist_unlocked(self) -> None:
+        payload = {
+            "batches": [
+                {
+                    "model_version": b.model_version,
+                    "generated_at": b.generated_at.isoformat(),
+                    "received_at": b.received_at.isoformat(),
+                    "items": [i.model_dump(mode="json") for i in b.items],
+                }
+                for b in self._batches
+            ]
+        }
+        write_json(self._path(), payload)
 
     def accept_batch(self, batch: ForecastBatch) -> int:
         """Store a batch; return number of forecast items accepted."""
+        self._ensure_loaded()
         received = datetime.now(timezone.utc)
         stored = StoredBatch(
             model_version=batch.modelVersion,
@@ -41,6 +84,7 @@ class ForecastingService:
         )
         with self._lock:
             self._batches.append(stored)
+            self._persist_unlocked()
             total_batches = len(self._batches)
         logger.info(
             "Accepted forecast batch modelVersion=%s items=%d batches_stored=%d",
@@ -52,6 +96,7 @@ class ForecastingService:
 
     def latest_items(self) -> list[Forecast]:
         """Return items from the most recently accepted batch (empty if none)."""
+        self._ensure_loaded()
         with self._lock:
             if not self._batches:
                 return []
@@ -92,6 +137,10 @@ class ForecastingService:
         """Reset store (tests)."""
         with self._lock:
             self._batches.clear()
+            self._loaded = True
+            path = self._path()
+            if path.is_file():
+                path.unlink()
 
 
 forecasting_service = ForecastingService()

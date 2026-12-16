@@ -26,6 +26,9 @@ build/
 app/ml_artifacts/*
 !app/ml_artifacts/.gitkeep
 data/uploads/
+data/hub/
+data/hitl/
+data/incoming/
 
 # OS
 .DS_Store

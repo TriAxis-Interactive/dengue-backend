@@ -1,22 +1,33 @@
 """FastAPI entrypoint — keep this thin; only wire routers here."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.endpoints import cnn, forecast, health, ml_forecasts, reports
+from app.api.endpoints import alerts, cnn, forecast, health, ml_forecasts, reports
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.services.hub_state import reload_hub_stores
 
 configure_logging()
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    reload_hub_stores()
+    yield
+
 
 app = FastAPI(
     title="Dengue Aware API",
     version="0.1.0",
     description="Backend hub for Dengue Early-Warning (contract: dengue-shared OpenAPI v0.1.0).",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -66,6 +77,7 @@ async def http_exception_handler(
 # Public reads (needed for dashboard live bind; originally ssg1113)
 app.include_router(health.router, prefix=settings.api_prefix)
 app.include_router(forecast.router, prefix=settings.api_prefix)
+app.include_router(alerts.router, prefix=settings.api_prefix)
 
 # ashmax77: internal ML forecast + CNN ingest
 app.include_router(ml_forecasts.router, prefix=settings.api_prefix)
@@ -74,4 +86,5 @@ app.include_router(cnn.router, prefix=settings.api_prefix)
 # Reports (photo upload enqueues CNN pending — ashmax77/ssg1113 shared handoff)
 app.include_router(reports.router, prefix=settings.api_prefix)
 
-# ssg1113: alerts / JWT later
+# ssg1113: JWT later
+

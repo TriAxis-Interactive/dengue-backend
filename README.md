@@ -14,11 +14,11 @@ This FastAPI service sits between citizens, health authorities, object storage, 
 |---------|--------|
 | Public forecasts (`GET /forecasts`) | **Implemented** — latest ingested batch |
 | ML forecast ingest (`POST /internal/ml/forecasts`) | **Implemented** — `serviceAuth` |
-| Reports + photo upload | **Implemented** — local `UPLOAD_DIR` (+ optional S3) |
-| CNN pending / results / HITL | **Implemented** |
-| Health / ready | **Implemented** |
-| `GET /alerts` | **Not implemented yet** |
-| Durable DB (Postgres) | **Not yet** — in-memory stores (cleared on restart) |
+| Reports + photo upload | **Implemented** — S3 when `S3_BUCKET` set, else local `UPLOAD_DIR`; `photoUrl` stays backend HTTP |
+| CNN pending / results / HITL | **Implemented** — pending jobs always carry backend `photoUrl` (no `s3Key`) |
+| Health / ready | **Implemented** — `/ready` checks S3 when configured |
+| `GET /alerts` | **Stub** — empty OpenAPI v0.1.0 list (clients keep 404-tolerant UX) |
+| Durable DB (Postgres) | **Not yet** — JSON files under `HUB_DATA_DIR` survive restart; Postgres later |
 | End-user JWT enforcement | **Placeholder** — forecast GETs work without JWT for local verify |
 
 ---
@@ -29,8 +29,9 @@ This FastAPI service sits between citizens, health authorities, object storage, 
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/v1/health`, `/v1/ready` | Liveness / readiness |
+| `GET` | `/v1/health`, `/v1/ready` | Liveness / readiness (ready checks S3 when set) |
 | `GET` | `/v1/forecasts` | Latest district forecasts (filter `horizonDays`) |
+| `GET` | `/v1/alerts` | Empty alert list stub (OpenAPI v0.1.0 shape) |
 | `GET` | `/v1/forecasts/{districtCode}` | Single-district forecast |
 | `POST` | `/v1/reports` | Multipart citizen report + photo |
 | `GET` | `/v1/reports`, `/v1/reports/{reportId}` | List / detail |
@@ -58,22 +59,23 @@ Auth: `Authorization: Bearer <SERVICE_TOKEN>` via `app/core/security.py` / `app/
 ```mermaid
 flowchart LR
   M[dengue-mobile / web] -->|POST /reports| B[dengue-backend]
-  B --> U[UPLOAD_DIR / S3]
+  B --> U[S3 or UPLOAD_DIR]
   B --> Q[CNN pending queue]
   ML[dengue-ml] -->|GET pending| B
-  ML -->|fetch photoUrl| U
+  ML -->|GET photoUrl HTTP| B
+  B -->|bytes| U
   ML -->|POST cnn-results| B
   B --> W[dengue-web report CNN]
 ```
 
-Uploading a report **enqueues** a pending CNN job. ML polls, scores, and posts results; the web dashboard reads them on the report.
+Uploading a report **enqueues** a pending CNN job. Pending items always expose a backend HTTP `photoUrl`; ML should download through `/v1/media/reports/{id}/photo`. `CNN_DELIVERY=pull` (default) keeps today’s poll loop. `CNN_DELIVERY=push` is a reserved hook and does not POST to ML yet.
 
 ### 4. Forecast handoff
 
 ```mermaid
 flowchart LR
   ML[dengue-ml publish] -->|POST /internal/ml/forecasts| B[dengue-backend]
-  B --> S[In-memory latest batch]
+  B --> S[JSON hub store latest batch]
   W[dengue-web] -->|GET /forecasts| B
 ```
 
@@ -83,10 +85,11 @@ flowchart LR
 |-------|----------|
 | Forecast ingest → public read | `tests/test_forecast.py` + `tests/test_public_forecasts.py` |
 | Report upload → pending → CNN result | `tests/test_reports.py`, `tests/test_cnn.py` |
-| HITL review + export | `tests/test_hitl.py` |
+| HITL review + export | `tests/test_hitl.py`, `tests/test_durable_stores.py` |
+| S3 PUT/GET + ready | `tests/test_s3_photos.py` (mocked S3 client) |
 | Manual smoke | Publish from `dengue-ml`, then `GET /v1/forecasts?horizonDays=7` returns 25 districts |
 
-**Known limitation:** forecast and report stores are **in-memory** (`app/services/forecasting_service.py`, `report_service.py`). A process restart clears them until ML / clients republish. Durable Postgres is the next production hardening step.
+JSON stores under `data/hub/` (and HITL JSONL) reload on startup. Postgres remains the later production store. HITL and media routes are documented here; they stay outside the OpenAPI `v0.1.0` pin until a deliberate shared bump (ADR 008).
 
 ---
 
@@ -153,10 +156,24 @@ OpenAPI docs: `http://127.0.0.1:8000/docs`.
 | `SERVICE_TOKEN` | Bearer token for `/internal/ml/*` (must match `dengue-ml`) |
 | `JWT_SECRET` / `JWT_ALGORITHM` | Reserved for end-user auth |
 | `PUBLIC_BASE_URL` | Base used in `photoUrl` returned to ML (reachable from the ML host) |
-| `UPLOAD_DIR` | Local photo store |
-| `S3_*` / `AWS_*` | Optional private object storage |
+| `UPLOAD_DIR` | Local photo store / optional cache |
+| `S3_*` / `AWS_*` | When `S3_BUCKET` is set, S3 is the photo source of truth |
+| `PHOTO_LOCAL_CACHE` | Keep a local copy when S3 is enabled (default `true`) |
+| `HUB_DATA_DIR` | JSON durability for reports, pending, CNN, forecasts |
+| `CNN_DELIVERY` | `pull` (default) or reserved `push` hook |
+| `WEEKLY_*_DROP_PATH` / `ML_INGEST_TRIGGER_URL` | Flow 1 stub paths; script does not call ML |
 | `CORS_ORIGINS` | e.g. `http://localhost:3000,http://localhost:8081` |
 | `HITL_REVIEWS_DIR` | HITL review persistence directory |
+
+### Weekly ingest stub (flow 1 prep)
+
+`dengue-backend` cannot train or score. Drop weekly files at `WEEKLY_CASES_DROP_PATH` / `WEEKLY_WEATHER_DROP_PATH`, then:
+
+```bash
+python -m scripts.weekly_ingest_stub
+```
+
+The script only reports whether the drop files exist. It does **not** call `dengue-ml`. Set `ML_INGEST_TRIGGER_URL` later when ML is allowed to change.
 
 ---
 
@@ -164,12 +181,14 @@ OpenAPI docs: `http://127.0.0.1:8000/docs`.
 
 ```text
 app/
-  api/endpoints/   # health, forecast, ml_forecasts, cnn, reports
-  services/        # forecasting, cnn, reports, s3_storage, hitl
+  api/endpoints/   # health, forecast, alerts, ml_forecasts, cnn, reports
+  services/        # forecasting, cnn, reports, s3_storage, hitl, image_delivery
   models/          # Pydantic request/response models
   core/            # config, security, logging
 tests/             # pytest suite for public + internal paths
+scripts/weekly_ingest_stub.py  # weekly drop check; does not call dengue-ml
 data/uploads/      # local photos (gitignored content)
+data/hub/          # JSON hub stores (gitignored)
 ```
 
 ---
@@ -186,10 +205,11 @@ data/uploads/      # local photos (gitignored content)
 
 | Item | Status |
 |------|--------|
-| Forecast ingest + public GET | Done (in-memory) |
-| Reports + photo + CNN loop | Done (in-memory + local/S3 files) |
-| HITL review + ML export | Done |
-| Alerts API | Pending |
+| Forecast ingest + public GET | Done (JSON hub store) |
+| Reports + photo + CNN loop | Done (S3 or local; HTTP `photoUrl`) |
+| HITL review + ML export | Done (JSONL reload on startup) |
+| Alerts API | Empty list stub |
 | JWT-enforced public routes | Pending |
-| Postgres / durable queue | Pending |
+| Postgres / durable queue | JSON v1 done; Postgres pending |
+| Weekly ML ingest trigger | Stub script/docs only |
 | Dockerfile / `scripts/download_models.py` | Scaffold placeholders |
