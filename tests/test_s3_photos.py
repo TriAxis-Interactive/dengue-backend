@@ -64,13 +64,17 @@ def _enable_s3(monkeypatch, fake: FakeS3, *, local_cache: bool = True) -> None:
 
 
 def test_s3_put_keeps_http_photo_url_and_omits_s3_key(
-    client: TestClient, auth_headers: dict[str, str], monkeypatch
+    client: TestClient,
+    auth_headers: dict[str, str],
+    citizen_headers: dict[str, str],
+    monkeypatch,
 ) -> None:
     fake = FakeS3()
     _enable_s3(monkeypatch, fake)
     png = _png_bytes()
     response = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8"},
         files={"photo": ("photo.png", png, "image/png")},
     )
@@ -91,31 +95,36 @@ def test_s3_put_keeps_http_photo_url_and_omits_s3_key(
 
 
 def test_s3_put_failure_rejects_report(
-    client: TestClient, auth_headers: dict[str, str], monkeypatch
+    client: TestClient,
+    auth_headers: dict[str, str],
+    citizen_headers: dict[str, str],
+    monkeypatch,
 ) -> None:
     fake = FakeS3()
     fake.fail_put = True
     _enable_s3(monkeypatch, fake)
     response = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8"},
         files={"photo": ("photo.png", _png_bytes(), "image/png")},
     )
     assert response.status_code == 503
-    listed = client.get("/v1/reports")
+    listed = client.get("/v1/reports", headers=citizen_headers)
     assert listed.json()["pagination"]["total"] == 0
     pending = client.get(PENDING, headers=auth_headers)
     assert pending.json()["pagination"]["total"] == 0
 
 
 def test_s3_get_serves_media_without_local_file(
-    client: TestClient, monkeypatch
+    client: TestClient, citizen_headers: dict[str, str], monkeypatch
 ) -> None:
     fake = FakeS3()
     _enable_s3(monkeypatch, fake, local_cache=False)
     png = _png_bytes()
     created = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8"},
         files={"photo": ("photo.png", png, "image/png")},
     )
@@ -127,11 +136,14 @@ def test_s3_get_serves_media_without_local_file(
     assert photo.headers["content-type"].startswith("image/png")
 
 
-def test_s3_get_missing_returns_404(client: TestClient, monkeypatch) -> None:
+def test_s3_get_missing_returns_404(
+    client: TestClient, citizen_headers: dict[str, str], monkeypatch
+) -> None:
     fake = FakeS3()
     _enable_s3(monkeypatch, fake, local_cache=False)
     created = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8"},
         files={"photo": ("photo.png", _png_bytes(), "image/png")},
     )
@@ -152,9 +164,12 @@ def test_ready_checks_s3_when_configured(client: TestClient, monkeypatch) -> Non
     assert down.json()["status"] == "unavailable"
 
 
-def test_local_only_path_still_works(client: TestClient, auth_headers) -> None:
+def test_local_only_path_still_works(
+    client: TestClient, auth_headers, citizen_headers
+) -> None:
     response = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8"},
         files={"photo": ("photo.png", _png_bytes(), "image/png")},
     )

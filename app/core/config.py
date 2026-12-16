@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     service_token: str = "change-me-ml-service"
     jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"
+    jwt_expires_seconds: int = 43200
+    officer_username: str = "officer"
+    officer_password: str = "officer-pass"
+    citizen_username: str = "citizen"
+    citizen_password: str = "citizen-pass"
     cors_origins: str = (
         "http://localhost:3000,http://localhost:8081,"
         "http://127.0.0.1:8081,http://localhost:19006"

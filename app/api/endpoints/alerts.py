@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Query
 
+from app.api.deps import UserAuth
 from app.models.alert import AlertLevel, AlertListResponse
 from app.models.forecast import DistrictCode, Pagination
 
@@ -15,6 +16,7 @@ router = APIRouter(tags=["alerts"])
     operation_id="listAlerts",
 )
 def list_alerts(
+    _auth: UserAuth,
     districtCode: DistrictCode | None = Query(default=None),
     level: AlertLevel | None = Query(default=None),
     page: int = Query(default=1, ge=1),

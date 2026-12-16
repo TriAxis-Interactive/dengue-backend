@@ -13,7 +13,9 @@ def _png() -> bytes:
     return buf.getvalue()
 
 
-def test_submit_review_and_export(client, auth_headers, tmp_path, monkeypatch):
+def test_submit_review_and_export(
+    client, auth_headers, citizen_headers, officer_headers, tmp_path, monkeypatch
+):
     monkeypatch.setenv("HITL_REVIEWS_DIR", str(tmp_path / "hitl"))
     from app.core.config import get_settings
 
@@ -21,6 +23,7 @@ def test_submit_review_and_export(client, auth_headers, tmp_path, monkeypatch):
 
     create = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8"},
         files={"photo": ("a.png", _png(), "image/png")},
     )
@@ -46,12 +49,13 @@ def test_submit_review_and_export(client, auth_headers, tmp_path, monkeypatch):
     )
     assert ingest.status_code == 202
 
-    detail = client.get(f"/v1/reports/{report_id}")
+    detail = client.get(f"/v1/reports/{report_id}", headers=citizen_headers)
     assert detail.status_code == 200
     assert detail.json()["needsReview"] is True
 
     review = client.post(
         f"/v1/reports/{report_id}/cnn-review",
+        headers=officer_headers,
         json={
             "correctedLabel": "breeding_likely",
             "action": "relabel",
@@ -64,11 +68,15 @@ def test_submit_review_and_export(client, auth_headers, tmp_path, monkeypatch):
     assert body["correctedLabel"] == "breeding_likely"
     assert body["reportId"] == report_id
 
-    detail2 = client.get(f"/v1/reports/{report_id}")
+    detail2 = client.get(f"/v1/reports/{report_id}", headers=citizen_headers)
     assert detail2.json()["needsReview"] is False
     assert detail2.json()["cnnReview"]["correctedLabel"] == "breeding_likely"
 
-    needs = client.get("/v1/reports", params={"needsReview": "true"})
+    needs = client.get(
+        "/v1/reports",
+        params={"needsReview": "true"},
+        headers=officer_headers,
+    )
     assert needs.status_code == 200
     assert needs.json()["pagination"]["total"] == 0
 
@@ -82,9 +90,12 @@ def test_submit_review_and_export(client, auth_headers, tmp_path, monkeypatch):
     assert items[0]["correctedLabel"] == "breeding_likely"
 
 
-def test_submit_review_requires_action(client, auth_headers):
+def test_submit_review_requires_action(
+    client, auth_headers, citizen_headers, officer_headers
+):
     create = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8"},
         files={"photo": ("a.png", _png(), "image/png")},
     )
@@ -111,6 +122,7 @@ def test_submit_review_requires_action(client, auth_headers):
 
     review = client.post(
         f"/v1/reports/{report_id}/cnn-review",
+        headers=officer_headers,
         json={"correctedLabel": "breeding_likely"},
     )
     assert review.status_code == 400

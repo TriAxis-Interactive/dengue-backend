@@ -39,10 +39,14 @@ def _simulate_restart() -> None:
 
 
 def test_reports_pending_cnn_forecasts_survive_restart(
-    client: TestClient, auth_headers: dict[str, str]
+    client: TestClient,
+    auth_headers: dict[str, str],
+    citizen_headers: dict[str, str],
+    officer_headers: dict[str, str],
 ) -> None:
     created = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8", "districtCode": "COL"},
         files={"photo": ("photo.png", _png(), "image/png")},
     )
@@ -71,7 +75,7 @@ def test_reports_pending_cnn_forecasts_survive_restart(
 
     _simulate_restart()
 
-    listed = client.get("/v1/reports")
+    listed = client.get("/v1/reports", headers=citizen_headers)
     assert listed.status_code == 200
     assert listed.json()["pagination"]["total"] == 1
     assert listed.json()["items"][0]["id"] == report_id
@@ -86,7 +90,11 @@ def test_reports_pending_cnn_forecasts_survive_restart(
     photo = client.get(f"/v1/media/reports/{report_id}/photo")
     assert photo.status_code == 200
 
-    forecasts = client.get("/v1/forecasts", params={"horizonDays": 14})
+    forecasts = client.get(
+        "/v1/forecasts",
+        params={"horizonDays": 14},
+        headers=officer_headers,
+    )
     assert forecasts.status_code == 200
     assert forecasts.json()["pagination"]["total"] == 1
 
@@ -109,7 +117,7 @@ def test_reports_pending_cnn_forecasts_survive_restart(
     assert ingest_cnn.status_code == 202
 
     _simulate_restart()
-    detail = client.get(f"/v1/reports/{report_id}")
+    detail = client.get(f"/v1/reports/{report_id}", headers=citizen_headers)
     assert detail.status_code == 200
     assert detail.json()["cnn"]["label"] == "uncertain"
     pending_after = client.get(PENDING, headers=auth_headers)
@@ -117,10 +125,14 @@ def test_reports_pending_cnn_forecasts_survive_restart(
 
 
 def test_hitl_reviews_reload_from_jsonl(
-    client: TestClient, auth_headers: dict[str, str]
+    client: TestClient,
+    auth_headers: dict[str, str],
+    citizen_headers: dict[str, str],
+    officer_headers: dict[str, str],
 ) -> None:
     created = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8"},
         files={"photo": ("photo.png", _png(), "image/png")},
     )
@@ -143,6 +155,7 @@ def test_hitl_reviews_reload_from_jsonl(
     )
     review = client.post(
         f"/v1/reports/{report_id}/cnn-review",
+        headers=officer_headers,
         json={
             "correctedLabel": "breeding_likely",
             "action": "relabel",
@@ -161,5 +174,5 @@ def test_hitl_reviews_reload_from_jsonl(
     assert items[0]["correctedLabel"] == "breeding_likely"
     assert items[0]["photoUrl"].endswith(f"/media/reports/{report_id}/photo")
 
-    detail = client.get(f"/v1/reports/{report_id}")
+    detail = client.get(f"/v1/reports/{report_id}", headers=officer_headers)
     assert detail.json()["needsReview"] is False

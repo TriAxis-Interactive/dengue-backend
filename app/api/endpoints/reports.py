@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 
-from app.api.deps import ServiceAuth
+from app.api.deps import OfficerAuth, ServiceAuth, UserAuth
 from app.core.config import get_settings
 from app.models.forecast import DistrictCode, Pagination
 from app.models.hitl import (
@@ -31,6 +31,7 @@ router = APIRouter(tags=["reports"])
     operation_id="createReport",
 )
 async def create_report(
+    _auth: UserAuth,
     latitude: Annotated[float, Form()],
     longitude: Annotated[float, Form()],
     photo: Annotated[UploadFile, File()],
@@ -73,6 +74,7 @@ async def create_report(
     operation_id="listReports",
 )
 def list_reports(
+    _auth: UserAuth,
     page: int = Query(default=1, ge=1),
     pageSize: int = Query(default=50, ge=1, le=200),
     status_filter: Optional[ReportStatus] = Query(default=None, alias="status"),
@@ -98,7 +100,7 @@ def list_reports(
     summary="Get a citizen report",
     operation_id="getReport",
 )
-def get_report(reportId: UUID) -> Report:
+def get_report(reportId: UUID, _auth: UserAuth) -> Report:
     report = report_service.get_report(reportId)
     if report is None:
         raise HTTPException(
@@ -113,7 +115,7 @@ def get_report(reportId: UUID) -> Report:
     summary="Get CNN analysis for a report",
     operation_id="getReportCnnAnalysis",
 )
-def get_report_cnn(reportId: UUID):
+def get_report_cnn(reportId: UUID, _auth: UserAuth):
     report = report_service.get_report(reportId)
     if report is None or report.cnn is None:
         raise HTTPException(
@@ -137,6 +139,7 @@ def get_report_cnn(reportId: UUID):
 def submit_cnn_label_review(
     reportId: UUID,
     body: CnnLabelReviewCreate,
+    _auth: OfficerAuth,
 ) -> CnnLabelReview:
     report = report_service.get_report(reportId)
     if report is None:

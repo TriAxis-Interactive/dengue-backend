@@ -18,10 +18,13 @@ def _png_file() -> tuple[str, io.BytesIO, str]:
 
 
 def test_create_report_enqueues_pending(
-    client: TestClient, auth_headers: dict[str, str]
+    client: TestClient,
+    auth_headers: dict[str, str],
+    citizen_headers: dict[str, str],
 ) -> None:
     response = client.post(
         "/v1/reports",
+        headers=citizen_headers,
         data={"latitude": "6.9", "longitude": "79.8", "districtCode": "COL"},
         files={"photo": _png_file()},
     )

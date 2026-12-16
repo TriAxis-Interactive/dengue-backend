@@ -28,6 +28,11 @@ def _reset_state(monkeypatch: pytest.MonkeyPatch, tmp_path):
     monkeypatch.setenv("S3_BUCKET", "")
     monkeypatch.setenv("PHOTO_LOCAL_CACHE", "true")
     monkeypatch.setenv("CNN_DELIVERY", "pull")
+    monkeypatch.setenv("JWT_SECRET", "test-jwt-secret")
+    monkeypatch.setenv("OFFICER_USERNAME", "officer")
+    monkeypatch.setenv("OFFICER_PASSWORD", "officer-pass")
+    monkeypatch.setenv("CITIZEN_USERNAME", "citizen")
+    monkeypatch.setenv("CITIZEN_PASSWORD", "citizen-pass")
     get_settings.cache_clear()
     forecasting_service.clear()
     cnn_service.clear()
@@ -49,3 +54,22 @@ def client() -> TestClient:
 @pytest.fixture
 def auth_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {SERVICE_TOKEN}"}
+
+
+def _login(client: TestClient, username: str, password: str) -> dict[str, str]:
+    response = client.post(
+        "/v1/auth/login",
+        json={"username": username, "password": password},
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['accessToken']}"}
+
+
+@pytest.fixture
+def officer_headers(client: TestClient) -> dict[str, str]:
+    return _login(client, "officer", "officer-pass")
+
+
+@pytest.fixture
+def citizen_headers(client: TestClient) -> dict[str, str]:
+    return _login(client, "citizen", "citizen-pass")

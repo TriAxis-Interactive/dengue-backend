@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.endpoints import alerts, cnn, forecast, health, ml_forecasts, reports
+from app.api.endpoints import alerts, auth, cnn, forecast, health, ml_forecasts, reports
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.services.hub_state import reload_hub_stores
@@ -25,8 +25,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Dengue Aware API",
-    version="0.1.0",
-    description="Backend hub for Dengue Early-Warning (contract: dengue-shared OpenAPI v0.1.0).",
+    version="0.1.2",
+    description="Backend hub for Dengue Early-Warning (contract: dengue-shared OpenAPI v0.1.2).",
     lifespan=lifespan,
 )
 
@@ -76,6 +76,7 @@ async def http_exception_handler(
 
 # Public reads (needed for dashboard live bind)
 app.include_router(health.router, prefix=settings.api_prefix)
+app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(forecast.router, prefix=settings.api_prefix)
 app.include_router(alerts.router, prefix=settings.api_prefix)
 
@@ -86,5 +87,4 @@ app.include_router(cnn.router, prefix=settings.api_prefix)
 # Reports (photo upload enqueues CNN pending)
 app.include_router(reports.router, prefix=settings.api_prefix)
 
-# JWT later
 

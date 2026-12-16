@@ -45,10 +45,10 @@ def _seed(client: TestClient, auth_headers: dict[str, str]) -> None:
 
 
 def test_list_forecasts_defaults_to_horizon_14(
-    client: TestClient, auth_headers: dict[str, str]
+    client: TestClient, auth_headers: dict[str, str], officer_headers: dict[str, str]
 ) -> None:
     _seed(client, auth_headers)
-    response = client.get(LIST)
+    response = client.get(LIST, headers=officer_headers)
     assert response.status_code == 200
     payload = response.json()
     assert payload["pagination"]["total"] == 2
@@ -56,10 +56,10 @@ def test_list_forecasts_defaults_to_horizon_14(
 
 
 def test_list_forecasts_filter_horizon_7(
-    client: TestClient, auth_headers: dict[str, str]
+    client: TestClient, auth_headers: dict[str, str], officer_headers: dict[str, str]
 ) -> None:
     _seed(client, auth_headers)
-    response = client.get(LIST, params={"horizonDays": 7})
+    response = client.get(LIST, params={"horizonDays": 7}, headers=officer_headers)
     assert response.status_code == 200
     items = response.json()["items"]
     assert len(items) == 1
@@ -68,19 +68,23 @@ def test_list_forecasts_filter_horizon_7(
 
 
 def test_get_forecast_by_district(
-    client: TestClient, auth_headers: dict[str, str]
+    client: TestClient, auth_headers: dict[str, str], officer_headers: dict[str, str]
 ) -> None:
     _seed(client, auth_headers)
-    response = client.get(f"{LIST}/COL", params={"horizonDays": 7})
+    response = client.get(
+        f"{LIST}/COL", params={"horizonDays": 7}, headers=officer_headers
+    )
     assert response.status_code == 200
     assert response.json()["riskLevel"] == "moderate"
 
 
 def test_get_forecast_by_district_404(
-    client: TestClient, auth_headers: dict[str, str]
+    client: TestClient, auth_headers: dict[str, str], officer_headers: dict[str, str]
 ) -> None:
     _seed(client, auth_headers)
-    response = client.get(f"{LIST}/COL", params={"horizonDays": 28})
+    response = client.get(
+        f"{LIST}/COL", params={"horizonDays": 28}, headers=officer_headers
+    )
     assert response.status_code == 404
 
 

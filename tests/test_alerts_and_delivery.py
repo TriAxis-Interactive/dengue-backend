@@ -12,8 +12,10 @@ from app.services.image_delivery import adapt_pending_job, maybe_push_cnn_image
 from datetime import datetime, timezone
 
 
-def test_alerts_empty_list_stub(client: TestClient) -> None:
-    response = client.get("/v1/alerts")
+def test_alerts_empty_list_stub(
+    client: TestClient, citizen_headers: dict[str, str]
+) -> None:
+    response = client.get("/v1/alerts", headers=citizen_headers)
     assert response.status_code == 200
     body = response.json()
     assert body["items"] == []

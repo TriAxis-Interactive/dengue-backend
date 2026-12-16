@@ -1,10 +1,11 @@
 """Public forecast reads (OpenAPI listForecasts / getForecastByDistrict).
 
-Ingest remains on ml_forecasts.py. Auth: OpenAPI marks bearerAuth; Phase B allows
-unauthenticated reads so the dashboard can verify live data before JWT lands.
+Ingest remains on ml_forecasts.py. Officer JWT required.
 """
 
 from fastapi import APIRouter, HTTPException, Query, status
+
+from app.api.deps import OfficerAuth
 
 from app.models.forecast import (
     DistrictCode,
@@ -24,6 +25,7 @@ router = APIRouter(prefix="/forecasts", tags=["forecasts"])
     operation_id="listForecasts",
 )
 def list_forecasts(
+    _auth: OfficerAuth,
     districtCode: DistrictCode | None = Query(default=None),
     horizonDays: int = Query(default=14, ge=1, le=90),
     page: int = Query(default=1, ge=1),
@@ -50,6 +52,7 @@ def list_forecasts(
 )
 def get_forecast_by_district(
     districtCode: DistrictCode,
+    _auth: OfficerAuth,
     horizonDays: int = Query(default=14, ge=1, le=90),
 ) -> Forecast:
     item = forecasting_service.get_forecast(
