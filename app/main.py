@@ -74,17 +74,17 @@ async def http_exception_handler(
     )
 
 
-# Public reads (needed for dashboard live bind; originally ssg1113)
+# Public reads (needed for dashboard live bind)
 app.include_router(health.router, prefix=settings.api_prefix)
 app.include_router(forecast.router, prefix=settings.api_prefix)
 app.include_router(alerts.router, prefix=settings.api_prefix)
 
-# ashmax77: internal ML forecast + CNN ingest
+# Internal ML forecast + CNN ingest
 app.include_router(ml_forecasts.router, prefix=settings.api_prefix)
 app.include_router(cnn.router, prefix=settings.api_prefix)
 
-# Reports (photo upload enqueues CNN pending — ashmax77/ssg1113 shared handoff)
+# Reports (photo upload enqueues CNN pending)
 app.include_router(reports.router, prefix=settings.api_prefix)
 
-# ssg1113: JWT later
+# JWT later
 

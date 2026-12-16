@@ -1,6 +1,6 @@
-"""Internal ML forecast ingest (ashmax77).
+"""Internal ML forecast ingest.
 
-Public GET /forecasts lives in forecast.py (ssg1113) — do not mix them.
+Public GET /forecasts lives in forecast.py — do not mix them.
 """
 
 from fastapi import APIRouter, status

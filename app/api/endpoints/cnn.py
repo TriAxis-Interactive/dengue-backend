@@ -1,4 +1,4 @@
-"""Internal CNN photo jobs + result ingest (ashmax77)."""
+"""Internal CNN photo jobs + result ingest."""
 
 from fastapi import APIRouter, Query, status
 

@@ -94,7 +94,7 @@ JSON stores under `data/hub/` (and HITL JSONL) reload on startup. Postgres remai
 ---
 
 
-### ssg1113 — files
+### Public API files
 
 | Path | Role |
 |------|------|
@@ -107,7 +107,7 @@ JSON stores under `data/hub/` (and HITL JSONL) reload on startup. Postgres remai
 
 `app/main.py`, `app/api/deps.py`, `app/core/config.py`, `app/core/security.py`, `requirements.txt`, future DB migrations.
 
-**Branches:** `backend/ml-…` (ashmax77) · `backend/public-…` (ssg1113). Prefer separate PRs.
+**Branches:** `backend/ml-…` · `backend/public-…`. Prefer separate PRs.
 
 ---
 

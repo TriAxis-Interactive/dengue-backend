@@ -1,7 +1,7 @@
 """Auth helpers.
 
-ashmax77: service tokens for ML (`serviceAuth`).
-ssg1113: user JWT helpers belong here later — keep them separate.
+Service tokens for ML (`serviceAuth`).
+User JWT helpers belong here later — keep them separate.
 """
 
 from fastapi import HTTPException, status

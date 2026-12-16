@@ -1,4 +1,4 @@
-"""Tests for POST /v1/internal/ml/forecasts (ashmax77 ingest path)."""
+"""Tests for POST /v1/internal/ml/forecasts (ML ingest path)."""
 
 from __future__ import annotations
 
