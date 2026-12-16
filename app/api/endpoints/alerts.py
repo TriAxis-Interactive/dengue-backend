@@ -1,10 +1,11 @@
-"""Public alerts — v0.1.0 empty list stub until an alert producer exists."""
+"""Public alerts derived from the latest forecast batch."""
 
 from fastapi import APIRouter, Query
 
 from app.api.deps import UserAuth
 from app.models.alert import AlertLevel, AlertListResponse
 from app.models.forecast import DistrictCode, Pagination
+from app.services.alert_service import alert_service
 
 router = APIRouter(tags=["alerts"])
 
@@ -22,9 +23,14 @@ def list_alerts(
     page: int = Query(default=1, ge=1),
     pageSize: int = Query(default=50, ge=1, le=200),
 ) -> AlertListResponse:
-    # No alert store yet; empty list keeps clients on the contract.
-    _ = (districtCode, level)
+    items = alert_service.list_alerts(
+        district_code=districtCode.value if districtCode else None,
+        level=level,
+    )
+    total = len(items)
+    start = (page - 1) * pageSize
+    end = start + pageSize
     return AlertListResponse(
-        items=[],
-        pagination=Pagination(page=page, pageSize=pageSize, total=0),
+        items=items[start:end],
+        pagination=Pagination(page=page, pageSize=pageSize, total=total),
     )

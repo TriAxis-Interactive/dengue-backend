@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.services.alert_service import alert_service
 from app.services.cnn_service import cnn_service
 from app.services.forecasting_service import forecasting_service
 from app.services.hitl_service import hitl_service
@@ -13,3 +14,6 @@ def reload_hub_stores() -> None:
     cnn_service.reload()
     forecasting_service.reload()
     hitl_service.reload()
+    alert_service.reload()
+    if not alert_service.list_alerts():
+        alert_service.rebuild_from_forecasts()

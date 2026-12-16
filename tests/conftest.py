@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
 from app.main import app
+from app.services.alert_service import alert_service
 from app.services.cnn_service import cnn_service
 from app.services.forecasting_service import forecasting_service
 from app.services.hitl_service import hitl_service
@@ -28,6 +29,7 @@ def _reset_state(monkeypatch: pytest.MonkeyPatch, tmp_path):
     monkeypatch.setenv("S3_BUCKET", "")
     monkeypatch.setenv("PHOTO_LOCAL_CACHE", "true")
     monkeypatch.setenv("CNN_DELIVERY", "pull")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("JWT_SECRET", "test-jwt-secret")
     monkeypatch.setenv("OFFICER_USERNAME", "officer")
     monkeypatch.setenv("OFFICER_PASSWORD", "officer-pass")
@@ -38,11 +40,13 @@ def _reset_state(monkeypatch: pytest.MonkeyPatch, tmp_path):
     cnn_service.clear()
     report_service.clear()
     hitl_service.clear()
+    alert_service.clear()
     yield
     forecasting_service.clear()
     cnn_service.clear()
     report_service.clear()
     hitl_service.clear()
+    alert_service.clear()
     get_settings.cache_clear()
 
 

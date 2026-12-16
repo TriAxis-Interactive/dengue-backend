@@ -1,0 +1,117 @@
+"""Derive public alerts from the latest stored forecast batch."""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from pathlib import Path
+
+from app.core.config import get_settings
+from app.models.alert import Alert, AlertLevel
+from app.models.forecast import Forecast, RiskLevel
+from app.services.forecasting_service import forecasting_service
+from app.services.json_store import read_json, write_json
+
+_ALERT_NAMESPACE = uuid.UUID("6ba7b811-9dad-11d1-80b4-00c04fd430c8")
+
+
+def _level_for_risk(risk: RiskLevel) -> AlertLevel | None:
+    if risk == RiskLevel.very_high:
+        return AlertLevel.critical
+    if risk == RiskLevel.high:
+        return AlertLevel.warning
+    return None
+
+
+def _alert_from_forecast(item: Forecast) -> Alert | None:
+    level = _level_for_risk(item.riskLevel)
+    if level is None:
+        return None
+    district = item.districtCode.value
+    generated = item.generatedAt.isoformat()
+    alert_id = uuid.uuid5(
+        _ALERT_NAMESPACE,
+        f"{district}:{item.horizonDays}:{generated}",
+    )
+    title = f"{district} {item.horizonDays}-day {level.value} forecast"
+    message = (
+        f"{district} is at {item.riskLevel.value} risk over the next "
+        f"{item.horizonDays} days."
+    )
+    return Alert(
+        id=alert_id,
+        level=level,
+        districtCode=item.districtCode,
+        title=title,
+        message=message,
+        createdAt=item.generatedAt,
+    )
+
+
+class AlertService:
+    """JSON-backed alert list rebuilt from forecasts."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._items: list[Alert] = []
+        self._loaded = False
+
+    def _path(self) -> Path:
+        return Path(get_settings().hub_data_dir) / "alerts.json"
+
+    def _ensure_loaded(self) -> None:
+        if not self._loaded:
+            self.reload()
+
+    def reload(self) -> None:
+        payload = read_json(self._path(), {"items": []})
+        items = [Alert.model_validate(raw) for raw in payload.get("items") or []]
+        with self._lock:
+            self._items = items
+            self._loaded = True
+
+    def _persist_unlocked(self) -> None:
+        payload = {"items": [item.model_dump(mode="json") for item in self._items]}
+        write_json(self._path(), payload)
+
+    def rebuild_from_forecasts(self) -> None:
+        items = [
+            alert
+            for forecast in forecasting_service.latest_items()
+            if (alert := _alert_from_forecast(forecast)) is not None
+        ]
+        self._ensure_loaded()
+        with self._lock:
+            self._items = items
+            self._persist_unlocked()
+
+    def list_alerts(
+        self,
+        *,
+        district_code: str | None = None,
+        level: AlertLevel | None = None,
+    ) -> list[Alert]:
+        self._ensure_loaded()
+        with self._lock:
+            items = list(self._items)
+        if district_code is not None:
+            code = district_code.upper()
+            items = [
+                item
+                for item in items
+                if item.districtCode is not None and item.districtCode.value == code
+            ]
+        if level is not None:
+            items = [item for item in items if item.level == level]
+        return items
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+            self._loaded = True
+            path = self._path()
+            if path.is_file():
+                path.unlink()
+
+
+alert_service = AlertService()
