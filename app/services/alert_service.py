@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.models.alert import Alert, AlertLevel
 from app.models.forecast import Forecast, RiskLevel
 from app.services.forecasting_service import forecasting_service
+from app.services.db import clear_store, load_payload, postgres_enabled, save_payload
 from app.services.json_store import read_json, write_json
 
 _ALERT_NAMESPACE = uuid.UUID("6ba7b811-9dad-11d1-80b4-00c04fd430c8")
@@ -64,7 +65,11 @@ class AlertService:
             self.reload()
 
     def reload(self) -> None:
-        payload = read_json(self._path(), {"items": []})
+        payload = (
+            load_payload("alerts", {"items": []})
+            if postgres_enabled()
+            else read_json(self._path(), {"items": []})
+        )
         items = [Alert.model_validate(raw) for raw in payload.get("items") or []]
         with self._lock:
             self._items = items
@@ -72,7 +77,10 @@ class AlertService:
 
     def _persist_unlocked(self) -> None:
         payload = {"items": [item.model_dump(mode="json") for item in self._items]}
-        write_json(self._path(), payload)
+        if postgres_enabled():
+            save_payload("alerts", payload)
+        else:
+            write_json(self._path(), payload)
 
     def rebuild_from_forecasts(self) -> None:
         items = [
@@ -109,6 +117,8 @@ class AlertService:
         with self._lock:
             self._items.clear()
             self._loaded = True
+            if postgres_enabled():
+                clear_store("alerts")
             path = self._path()
             if path.is_file():
                 path.unlink()

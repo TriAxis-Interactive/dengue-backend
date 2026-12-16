@@ -4,7 +4,7 @@ API and orchestration hub for the **Dengue Early-Warning** system (Sri Lanka).
 
 This FastAPI service sits between citizens, health authorities, object storage, and ML. It accepts citizen reports, mediates photo access for CNN jobs, ingests forecast and CNN batches from `dengue-ml`, and serves public reads to `dengue-web` / `dengue-mobile`.
 
-**It does not train models.** Training and batch inference live in [`dengue-ml`](https://github.com/TriAxis-Interactive/dengue-ml). API shapes are pinned to [`dengue-shared` `v0.1.0`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.0).
+**It does not train models.** Training and batch inference live in [`dengue-ml`](https://github.com/TriAxis-Interactive/dengue-ml). API shapes follow [`dengue-shared` OpenAPI `0.1.2`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka) (login). Last tagged pin is [`v0.1.1`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.1) until `v0.1.2` is tagged.
 
 ---
 
@@ -12,14 +12,14 @@ This FastAPI service sits between citizens, health authorities, object storage, 
 
 | Concern | Status |
 |---------|--------|
-| Public forecasts (`GET /forecasts`) | **Implemented** — latest ingested batch |
+| Public forecasts (`GET /forecasts`) | **Implemented** — latest ingested batch; officer JWT |
 | ML forecast ingest (`POST /internal/ml/forecasts`) | **Implemented** — `serviceAuth` |
-| Reports + photo upload | **Implemented** — S3 when `S3_BUCKET` set, else local `UPLOAD_DIR`; `photoUrl` stays backend HTTP |
+| Reports + photo upload | **Implemented** — citizen or officer JWT; S3 when `S3_BUCKET` set, else local `UPLOAD_DIR`; `photoUrl` stays backend HTTP |
 | CNN pending / results / HITL | **Implemented** — pending jobs always carry backend `photoUrl` (no `s3Key`) |
 | Health / ready | **Implemented** — `/ready` checks S3 when configured |
-| `GET /alerts` | **Stub** — empty OpenAPI v0.1.0 list (clients keep 404-tolerant UX) |
-| Durable DB (Postgres) | **Not yet** — JSON files under `HUB_DATA_DIR` survive restart; Postgres later |
-| End-user JWT enforcement | **Placeholder** — forecast GETs work without JWT for local verify |
+| `GET /alerts` | **Implemented** — derived from latest forecast batch (`very_high`→`critical`, `high`→`warning`) |
+| Durable DB (Postgres) | **Implemented** — JSON files under `HUB_DATA_DIR` by default; Postgres when `DATABASE_URL` is set |
+| End-user JWT enforcement | **Implemented** — `POST /auth/login`; citizen or officer on reports/alerts; officer on forecasts and HITL |
 
 ---
 
@@ -29,14 +29,16 @@ This FastAPI service sits between citizens, health authorities, object storage, 
 
 | Method | Path | Purpose |
 |--------|------|---------|
+| `POST` | `/v1/auth/login` | Citizen or officer login (`{username, password}`) |
 | `GET` | `/v1/health`, `/v1/ready` | Liveness / readiness (ready checks S3 when set) |
-| `GET` | `/v1/forecasts` | Latest district forecasts (filter `horizonDays`) |
-| `GET` | `/v1/alerts` | Empty alert list stub (OpenAPI v0.1.0 shape) |
-| `GET` | `/v1/forecasts/{districtCode}` | Single-district forecast |
-| `POST` | `/v1/reports` | Multipart citizen report + photo |
-| `GET` | `/v1/reports`, `/v1/reports/{reportId}` | List / detail |
-| `GET` | `/v1/reports/{reportId}/cnn` | CNN analysis on a report |
-| `POST` | `/v1/reports/{reportId}/cnn-review` | Authority HITL label correction |
+| `GET` | `/v1/forecasts` | Latest district forecasts (officer JWT; filter `horizonDays`) |
+| `GET` | `/v1/alerts` | Alerts derived from the latest forecast batch (citizen or officer JWT) |
+| `GET` | `/v1/forecasts/{districtCode}` | Single-district forecast (officer JWT) |
+| `POST` | `/v1/reports` | Multipart citizen report + photo (citizen or officer JWT) |
+| `GET` | `/v1/reports`, `/v1/reports/{reportId}` | List / detail (citizen or officer JWT) |
+| `GET` | `/v1/reports/{reportId}/cnn` | CNN analysis on a report (citizen or officer JWT) |
+| `POST` | `/v1/reports/{reportId}/cnn-review` | Authority HITL label correction (officer JWT) |
+| `GET` | `/v1/media/reports/{reportId}/photo` | Stored photo bytes (unauthenticated) |
 
 Evidence: `app/api/endpoints/forecast.py`, `reports.py`, `health.py` · tests `tests/test_public_forecasts.py`, `tests/test_reports.py`, `tests/test_hitl.py`.
 
@@ -89,7 +91,7 @@ flowchart LR
 | S3 PUT/GET + ready | `tests/test_s3_photos.py` (mocked S3 client) |
 | Manual smoke | Publish from `dengue-ml`, then `GET /v1/forecasts?horizonDays=7` returns 25 districts |
 
-JSON stores under `data/hub/` (and HITL JSONL) reload on startup. Postgres remains the later production store. HITL and media routes are documented here; they stay outside the OpenAPI `v0.1.0` pin until a deliberate shared bump (ADR 008).
+JSON stores under `data/hub/` (and HITL JSONL) reload on startup. Postgres remains the later production store. HITL and media routes are in OpenAPI `v0.1.1` (ADR 012). Login is OpenAPI `0.1.2` (ADR 013).
 
 ---
 
@@ -127,9 +129,9 @@ See `requirements.txt`.
 
 ## Pinned contract
 
-**`dengue-shared` tag [`v0.1.0`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.0)** ([ADR 008](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.0/docs/decisions/008-lock-openapi-v0.1.0-web-aligns.md)).
+Implemented surface is OpenAPI `0.1.2` (login, ADR 013) on top of the last tagged [`v0.1.1`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.1) HITL/media contract ([ADR 012](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.1/docs/decisions/012-openapi-v0.1.1-hitl-media.md)). Tag `v0.1.2` after the shared contract is committed.
 
-Implement only paths in that tag’s `openapi/openapi.yaml`. Bump owners together for a newer tag.
+Implement only documented OpenAPI paths. Bump owners together for a newer tag.
 
 System overview: [`dengue-shared` README](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka#readme).
 
@@ -148,18 +150,27 @@ uvicorn app.main:app --reload --port 8000
 
 OpenAPI docs: `http://127.0.0.1:8000/docs`.
 
+Docker:
+
+```bash
+docker build -t dengue-backend:local .
+docker run --rm -p 8000:8000 dengue-backend:local
+```
+
 ### Important env vars (`.env.example`)
 
 | Variable | Purpose |
 |----------|---------|
 | `API_PREFIX` | Default `/v1` |
 | `SERVICE_TOKEN` | Bearer token for `/internal/ml/*` (must match `dengue-ml`) |
-| `JWT_SECRET` / `JWT_ALGORITHM` | Reserved for end-user auth |
+| `JWT_SECRET` / `JWT_ALGORITHM` / `JWT_EXPIRES_SECONDS` | HS256 user JWTs; default lifetime 12 hours (`43200`) |
+| `OFFICER_*` / `CITIZEN_*` | Env-seeded login users for `POST /auth/login` |
 | `PUBLIC_BASE_URL` | Base used in `photoUrl` returned to ML (reachable from the ML host) |
 | `UPLOAD_DIR` | Local photo store / optional cache |
 | `S3_*` / `AWS_*` | When `S3_BUCKET` is set, S3 is the photo source of truth |
 | `PHOTO_LOCAL_CACHE` | Keep a local copy when S3 is enabled (default `true`) |
-| `HUB_DATA_DIR` | JSON durability for reports, pending, CNN, forecasts |
+| `HUB_DATA_DIR` | JSON durability for reports, pending, CNN, forecasts, alerts |
+| `DATABASE_URL` | Optional Postgres URL; empty keeps the JSON hub |
 | `CNN_DELIVERY` | `pull` (default) or reserved `push` hook |
 | `WEEKLY_*_DROP_PATH` / `ML_INGEST_TRIGGER_URL` | Flow 1 stub paths; script does not call ML |
 | `CORS_ORIGINS` | e.g. `http://localhost:3000,http://localhost:8081` |
@@ -181,7 +192,7 @@ The script only reports whether the drop files exist. It does **not** call `deng
 
 ```text
 app/
-  api/endpoints/   # health, forecast, alerts, ml_forecasts, cnn, reports
+  api/endpoints/   # health, auth, forecast, alerts, ml_forecasts, cnn, reports
   services/        # forecasting, cnn, reports, s3_storage, hitl, image_delivery
   models/          # Pydantic request/response models
   core/            # config, security, logging
@@ -208,8 +219,8 @@ data/hub/          # JSON hub stores (gitignored)
 | Forecast ingest + public GET | Done (JSON hub store) |
 | Reports + photo + CNN loop | Done (S3 or local; HTTP `photoUrl`) |
 | HITL review + ML export | Done (JSONL reload on startup) |
-| Alerts API | Empty list stub |
-| JWT-enforced public routes | Pending |
-| Postgres / durable queue | JSON v1 done; Postgres pending |
+| Alerts API | Done (rebuilt on forecast ingest) |
+| JWT-enforced public routes | Done (`POST /auth/login` + role gates) |
+| Postgres / durable queue | JSON default; Postgres when `DATABASE_URL` set |
 | Weekly ML ingest trigger | Stub script/docs only |
-| Dockerfile / `scripts/download_models.py` | Scaffold placeholders |
+| Dockerfile | FastAPI image runs uvicorn on port 8000 |

@@ -15,6 +15,7 @@ from app.models.report import GeoPoint, Report, ReportStatus
 from app.services.cnn_service import cnn_service
 from app.services.hitl_service import hitl_service
 from app.services.image_delivery import media_photo_url
+from app.services.db import clear_store, load_payload, postgres_enabled, save_payload
 from app.services.json_store import read_json, write_json
 from app.services.s3_storage import (
     PhotoStorageError,
@@ -55,7 +56,11 @@ class ReportService:
             self.reload()
 
     def reload(self) -> None:
-        payload = read_json(self._path(), {"items": []})
+        payload = (
+            load_payload("reports", {"items": []})
+            if postgres_enabled()
+            else read_json(self._path(), {"items": []})
+        )
         reports: dict[UUID, Report] = {}
         suffixes: dict[UUID, str] = {}
         for raw in payload.get("items") or []:
@@ -74,7 +79,11 @@ class ReportService:
             row = report.model_dump(mode="json")
             row["photoSuffix"] = self._photo_suffix.get(report_id, ".jpg")
             items.append(row)
-        write_json(self._path(), {"items": items})
+        payload = {"items": items}
+        if postgres_enabled():
+            save_payload("reports", payload)
+        else:
+            write_json(self._path(), payload)
 
     def create_report(
         self,
@@ -236,6 +245,8 @@ class ReportService:
             self._reports.clear()
             self._photo_suffix.clear()
             self._loaded = True
+            if postgres_enabled():
+                clear_store("reports")
             path = self._path()
             if path.is_file():
                 path.unlink()

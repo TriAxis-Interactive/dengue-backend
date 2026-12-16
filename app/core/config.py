@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     hitl_reviews_dir: str = "data/hitl"
     # JSON hub stores (v1 durability; swap for a DB later without API changes)
     hub_data_dir: str = "data/hub"
+    # Empty → JSON hub. Set → Postgres tables for hub metadata.
+    database_url: str = ""
     # CNN image delivery: pull (today's ML loop) | push (reserved hook)
     cnn_delivery: str = "pull"
     cnn_push_url: str = ""

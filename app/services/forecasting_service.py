@@ -13,6 +13,7 @@ from pathlib import Path
 
 from app.core.config import get_settings
 from app.models.forecast import Forecast, ForecastBatch
+from app.services.db import clear_store, load_payload, postgres_enabled, save_payload
 from app.services.json_store import read_json, write_json
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,11 @@ class ForecastingService:
             self.reload()
 
     def reload(self) -> None:
-        payload = read_json(self._path(), {"batches": []})
+        payload = (
+            load_payload("forecasts", {"batches": []})
+            if postgres_enabled()
+            else read_json(self._path(), {"batches": []})
+        )
         batches: list[StoredBatch] = []
         for raw in payload.get("batches") or []:
             items = [Forecast.model_validate(item) for item in raw.get("items") or []]
@@ -70,7 +75,10 @@ class ForecastingService:
                 for b in self._batches
             ]
         }
-        write_json(self._path(), payload)
+        if postgres_enabled():
+            save_payload("forecasts", payload)
+        else:
+            write_json(self._path(), payload)
 
     def accept_batch(self, batch: ForecastBatch) -> int:
         """Store a batch; return number of forecast items accepted."""
@@ -138,6 +146,8 @@ class ForecastingService:
         with self._lock:
             self._batches.clear()
             self._loaded = True
+            if postgres_enabled():
+                clear_store("forecasts")
             path = self._path()
             if path.is_file():
                 path.unlink()

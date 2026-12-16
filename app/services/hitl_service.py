@@ -13,6 +13,7 @@ from app.core.config import Settings, get_settings
 from app.models.cnn import CnnLabel
 from app.models.hitl import CnnLabelReview, CnnLabelReviewCreate, CnnReviewAction
 from app.models.report import Report
+from app.services.db import clear_store, load_payload, postgres_enabled, save_payload
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +35,17 @@ class HitlService:
 
     def reload(self, settings: Settings | None = None) -> None:
         cfg = settings or get_settings()
-        path = Path(cfg.hitl_reviews_dir) / "cnn_reviews.jsonl"
         by_report: dict[UUID, CnnLabelReview] = {}
+        if postgres_enabled():
+            payload = load_payload("hitl_reviews", {"items": []})
+            for raw in payload.get("items") or []:
+                review = CnnLabelReview.model_validate(raw)
+                by_report[review.reportId] = review
+            with self._lock:
+                self._by_report = by_report
+                self._loaded = True
+            return
+        path = Path(cfg.hitl_reviews_dir) / "cnn_reviews.jsonl"
         if path.is_file():
             for line in path.read_text(encoding="utf-8").splitlines():
                 line = line.strip()
@@ -91,7 +101,18 @@ class HitlService:
         )
         with self._lock:
             self._by_report[report.id] = review
-            self._append_disk(review, cfg)
+            if postgres_enabled():
+                save_payload(
+                    "hitl_reviews",
+                    {
+                        "items": [
+                            item.model_dump(mode="json")
+                            for item in self._by_report.values()
+                        ]
+                    },
+                )
+            else:
+                self._append_disk(review, cfg)
         logger.info(
             "HITL review reportId=%s label=%s action=%s",
             report.id,
@@ -126,6 +147,8 @@ class HitlService:
         with self._lock:
             self._by_report.clear()
             self._loaded = True
+            if postgres_enabled():
+                clear_store("hitl_reviews")
             path = Path(get_settings().hitl_reviews_dir) / "cnn_reviews.jsonl"
             if path.is_file():
                 path.unlink()

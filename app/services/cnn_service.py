@@ -11,6 +11,7 @@ from uuid import UUID
 from app.core.config import get_settings
 from app.models.cnn import CnnAnalysis, CnnResultBatch, PendingPhotoJob
 from app.services.image_delivery import maybe_push_cnn_image
+from app.services.db import clear_store, load_payload, postgres_enabled, save_payload
 from app.services.json_store import read_json, write_json
 
 logger = logging.getLogger(__name__)
@@ -34,8 +35,12 @@ class CnnService:
             self.reload()
 
     def reload(self) -> None:
-        pending_raw = read_json(self._pending_path(), {"items": []})
-        results_raw = read_json(self._results_path(), {"items": []})
+        if postgres_enabled():
+            pending_raw = load_payload("cnn_pending", {"items": []})
+            results_raw = load_payload("cnn_results", {"items": []})
+        else:
+            pending_raw = read_json(self._pending_path(), {"items": []})
+            results_raw = read_json(self._results_path(), {"items": []})
         pending = [
             PendingPhotoJob.model_validate(item)
             for item in pending_raw.get("items") or []
@@ -50,18 +55,16 @@ class CnnService:
             self._loaded = True
 
     def _persist_unlocked(self) -> None:
-        write_json(
-            self._pending_path(),
-            {"items": [j.model_dump(mode="json") for j in self._pending]},
-        )
-        write_json(
-            self._results_path(),
-            {
-                "items": [
-                    r.model_dump(mode="json") for r in self._results.values()
-                ]
-            },
-        )
+        pending_payload = {"items": [j.model_dump(mode="json") for j in self._pending]}
+        results_payload = {
+            "items": [r.model_dump(mode="json") for r in self._results.values()]
+        }
+        if postgres_enabled():
+            save_payload("cnn_pending", pending_payload)
+            save_payload("cnn_results", results_payload)
+        else:
+            write_json(self._pending_path(), pending_payload)
+            write_json(self._results_path(), results_payload)
 
     def enqueue_pending(self, job: PendingPhotoJob) -> None:
         """Add a pending photo job (tests / future report upload path)."""
@@ -111,6 +114,9 @@ class CnnService:
             self._pending.clear()
             self._results.clear()
             self._loaded = True
+            if postgres_enabled():
+                clear_store("cnn_pending")
+                clear_store("cnn_results")
             for path in (self._pending_path(), self._results_path()):
                 if path.is_file():
                     path.unlink()
