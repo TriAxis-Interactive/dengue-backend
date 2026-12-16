@@ -19,7 +19,7 @@ class CnnReviewAction(str, Enum):
 
 class CnnLabelReviewCreate(BaseModel):
     correctedLabel: CnnLabel
-    action: CnnReviewAction = CnnReviewAction.relabel
+    action: CnnReviewAction
     notes: Optional[str] = None
     reviewer: Optional[str] = Field(default="authority", min_length=1)
 
