@@ -4,7 +4,7 @@ API and orchestration hub for the **Dengue Early-Warning** system (Sri Lanka).
 
 This FastAPI service sits between citizens, health authorities, object storage, and ML. It accepts citizen reports, mediates photo access for CNN jobs, ingests forecast and CNN batches from `dengue-ml`, and serves public reads to `dengue-web` / `dengue-mobile`.
 
-**It does not train models.** Training and batch inference live in [`dengue-ml`](https://github.com/TriAxis-Interactive/dengue-ml). API shapes follow [`dengue-shared` OpenAPI `0.1.2`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka) (login). Last tagged pin is [`v0.1.1`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.1) until `v0.1.2` is tagged.
+**It does not train models.** Training and batch inference live in [`dengue-ml`](https://github.com/TriAxis-Interactive/dengue-ml). API shapes are pinned to [`dengue-shared` `v0.1.2`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.2) (login; [ADR 013](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.2/docs/decisions/013-openapi-v0.1.2-login.md)).
 
 ---
 
@@ -129,7 +129,7 @@ See `requirements.txt`.
 
 ## Pinned contract
 
-Implemented surface is OpenAPI `0.1.2` (login, ADR 013) on top of the last tagged [`v0.1.1`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.1) HITL/media contract ([ADR 012](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.1/docs/decisions/012-openapi-v0.1.1-hitl-media.md)). Tag `v0.1.2` after the shared contract is committed.
+**`dengue-shared` tag [`v0.1.2`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.2)** — login ([ADR 013](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.2/docs/decisions/013-openapi-v0.1.2-login.md)) on top of HITL/media ([ADR 012](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.2/docs/decisions/012-openapi-v0.1.1-hitl-media.md)).
 
 Implement only documented OpenAPI paths. Bump owners together for a newer tag.
 
