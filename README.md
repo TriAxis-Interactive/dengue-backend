@@ -4,7 +4,7 @@ API and orchestration hub for the **Dengue Early-Warning** system (Sri Lanka).
 
 This FastAPI service sits between citizens, health authorities, object storage, and ML. It accepts citizen reports, mediates photo access for CNN jobs, ingests forecast and CNN batches from `dengue-ml`, and serves public reads to `dengue-web` / `dengue-mobile`.
 
-**It does not train models.** Training and batch inference live in [`dengue-ml`](https://github.com/TriAxis-Interactive/dengue-ml). API shapes are pinned to [`dengue-shared` `v0.1.2`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.2) (login; [ADR 013](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.2/docs/decisions/013-openapi-v0.1.2-login.md)).
+**It does not train models.** Training and batch inference live in [`dengue-ml`](https://github.com/TriAxis-Interactive/dengue-ml). API shapes are pinned to [`dengue-shared` `v0.1.3`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.3) (officer triage; [ADR 014](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.3/docs/decisions/014-openapi-v0.1.3-triage.md)).
 
 ---
 
@@ -18,6 +18,7 @@ This FastAPI service sits between citizens, health authorities, object storage, 
 | CNN pending / results / HITL | **Implemented** — pending jobs always carry backend `photoUrl` (no `s3Key`) |
 | Health / ready | **Implemented** — `/ready` checks S3 when configured |
 | `GET /alerts` | **Implemented** — derived from latest forecast batch (`very_high`→`critical`, `high`→`warning`) |
+| Officer triage | **Implemented** — `PATCH /reports/{id}` and `PATCH /alerts/{id}` |
 | Durable DB (Postgres) | **Implemented** — JSON files under `HUB_DATA_DIR` by default; Postgres when `DATABASE_URL` is set |
 | End-user JWT enforcement | **Implemented** — `POST /auth/login`; citizen or officer on reports/alerts; officer on forecasts and HITL |
 
@@ -129,7 +130,15 @@ See `requirements.txt`.
 
 ## Pinned contract
 
-**`dengue-shared` tag [`v0.1.2`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.2)** — login ([ADR 013](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.2/docs/decisions/013-openapi-v0.1.2-login.md)) on top of HITL/media ([ADR 012](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.2/docs/decisions/012-openapi-v0.1.1-hitl-media.md)).
+**`dengue-shared` tag [`v0.1.3`](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/tree/v0.1.3)** — officer report/alert triage ([ADR 014](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.3/docs/decisions/014-openapi-v0.1.3-triage.md)) on top of login ([ADR 013](https://github.com/TriAxis-Interactive/dengue-aware-Sri-Lanka/blob/v0.1.3/docs/decisions/013-openapi-v0.1.2-login.md)).
+
+Local live demo without dengue-ml:
+
+```bash
+python -m scripts.seed_demo
+```
+
+Or set `DENGUE_SEED_DEMO=true` so an empty reports store is seeded on startup.
 
 Implement only documented OpenAPI paths. Bump owners together for a newer tag.
 
@@ -171,6 +180,7 @@ docker run --rm -p 8000:8000 dengue-backend:local
 | `PHOTO_LOCAL_CACHE` | Keep a local copy when S3 is enabled (default `true`) |
 | `HUB_DATA_DIR` | JSON durability for reports, pending, CNN, forecasts, alerts |
 | `DATABASE_URL` | Optional Postgres URL; empty keeps the JSON hub |
+| `DENGUE_SEED_DEMO` | `true` seeds synthetic reports/forecasts/CNN when the reports store is empty |
 | `CNN_DELIVERY` | `pull` (default) or reserved `push` hook |
 | `WEEKLY_*_DROP_PATH` / `ML_INGEST_TRIGGER_URL` | Flow 1 stub paths; script does not call ML |
 | `CORS_ORIGINS` | e.g. `http://localhost:3000,http://localhost:8081` |
