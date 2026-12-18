@@ -11,7 +11,9 @@ from fastapi.responses import JSONResponse
 from app.api.endpoints import alerts, auth, cnn, forecast, health, ml_forecasts, reports
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.services.demo_seed import seed_demo_hub
 from app.services.hub_state import reload_hub_stores
+from app.services.report_service import report_service
 
 configure_logging()
 settings = get_settings()
@@ -20,6 +22,8 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     reload_hub_stores()
+    if get_settings().seed_demo and not report_service.list_reports():
+        seed_demo_hub()
     yield
 
 

@@ -30,6 +30,7 @@ def _reset_state(monkeypatch: pytest.MonkeyPatch, tmp_path):
     monkeypatch.setenv("PHOTO_LOCAL_CACHE", "true")
     monkeypatch.setenv("CNN_DELIVERY", "pull")
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("DENGUE_SEED_DEMO", "false")
     monkeypatch.setenv("JWT_SECRET", "test-jwt-secret")
     monkeypatch.setenv("OFFICER_USERNAME", "officer")
     monkeypatch.setenv("OFFICER_PASSWORD", "officer-pass")

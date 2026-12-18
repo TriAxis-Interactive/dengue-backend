@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -49,6 +50,8 @@ class Settings(BaseSettings):
     weekly_cases_drop_path: str = "data/incoming/weekly_cases.csv"
     weekly_weather_drop_path: str = "data/incoming/weekly_weather.csv"
     ml_ingest_trigger_url: str = ""
+    # When true, seed synthetic reports/forecasts/CNN if the reports store is empty.
+    seed_demo: bool = Field(default=False, validation_alias="DENGUE_SEED_DEMO")
 
     @property
     def cors_origin_list(self) -> list[str]:
