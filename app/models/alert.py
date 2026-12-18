@@ -17,6 +17,12 @@ class AlertLevel(str, Enum):
     critical = "critical"
 
 
+class AlertStatus(str, Enum):
+    active = "active"
+    acknowledged = "acknowledged"
+    resolved = "resolved"
+
+
 class Alert(BaseModel):
     id: UUID
     level: AlertLevel
@@ -26,6 +32,13 @@ class Alert(BaseModel):
     relatedReportId: Optional[UUID] = None
     createdAt: datetime
     expiresAt: Optional[datetime] = None
+    status: AlertStatus = AlertStatus.active
+    acknowledgedAt: Optional[datetime] = None
+    resolvedAt: Optional[datetime] = None
+
+
+class AlertStatusPatch(BaseModel):
+    status: AlertStatus
 
 
 class AlertListResponse(BaseModel):

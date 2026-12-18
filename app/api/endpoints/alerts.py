@@ -1,9 +1,11 @@
 """Public alerts derived from the latest forecast batch."""
 
-from fastapi import APIRouter, Query
+from uuid import UUID
 
-from app.api.deps import UserAuth
-from app.models.alert import AlertLevel, AlertListResponse
+from fastapi import APIRouter, HTTPException, Query, status
+
+from app.api.deps import OfficerAuth, UserAuth
+from app.models.alert import Alert, AlertLevel, AlertListResponse, AlertStatusPatch
 from app.models.forecast import DistrictCode, Pagination
 from app.services.alert_service import alert_service
 
@@ -34,3 +36,23 @@ def list_alerts(
         items=items[start:end],
         pagination=Pagination(page=page, pageSize=pageSize, total=total),
     )
+
+
+@router.patch(
+    "/alerts/{alertId}",
+    response_model=Alert,
+    summary="Update alert triage status",
+    operation_id="updateAlertStatus",
+)
+def update_alert_status(
+    alertId: UUID,
+    body: AlertStatusPatch,
+    _auth: OfficerAuth,
+) -> Alert:
+    updated = alert_service.update_status(alertId, body.status)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "not_found", "message": f"alert {alertId} not found"},
+        )
+    return updated

@@ -11,6 +11,7 @@ from app.models.cnn import (
 from app.models.forecast import Pagination
 from app.services.cnn_service import cnn_service
 from app.services.image_delivery import list_pending_for_ml
+from app.services.report_service import report_service
 
 router = APIRouter(prefix="/internal/ml", tags=["internal-ml"])
 
@@ -49,4 +50,6 @@ def submit_cnn_results(
     _auth: ServiceAuth,
 ) -> AcceptedResponse:
     count = cnn_service.accept_results(batch)
+    for item in batch.items:
+        report_service.apply_cnn_status(item.reportId)
     return AcceptedResponse(accepted=True, count=count)

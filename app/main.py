@@ -25,8 +25,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Dengue Aware API",
-    version="0.1.2",
-    description="Backend hub for Dengue Early-Warning (contract: dengue-shared OpenAPI v0.1.2).",
+    version="0.1.3",
+    description="Backend hub for Dengue Early-Warning (contract: dengue-shared OpenAPI v0.1.3).",
     lifespan=lifespan,
 )
 
@@ -86,5 +86,3 @@ app.include_router(cnn.router, prefix=settings.api_prefix)
 
 # Reports (photo upload enqueues CNN pending)
 app.include_router(reports.router, prefix=settings.api_prefix)
-
-

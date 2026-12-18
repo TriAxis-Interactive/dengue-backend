@@ -7,7 +7,9 @@ import uuid
 from pathlib import Path
 
 from app.core.config import get_settings
-from app.models.alert import Alert, AlertLevel
+from datetime import datetime, timezone
+
+from app.models.alert import Alert, AlertLevel, AlertStatus
 from app.models.forecast import Forecast, RiskLevel
 from app.services.forecasting_service import forecasting_service
 from app.services.db import clear_store, load_payload, postgres_enabled, save_payload
@@ -46,6 +48,7 @@ def _alert_from_forecast(item: Forecast) -> Alert | None:
         title=title,
         message=message,
         createdAt=item.generatedAt,
+        status=AlertStatus.active,
     )
 
 
@@ -70,7 +73,11 @@ class AlertService:
             if postgres_enabled()
             else read_json(self._path(), {"items": []})
         )
-        items = [Alert.model_validate(raw) for raw in payload.get("items") or []]
+        items = []
+        for raw in payload.get("items") or []:
+            row = dict(raw)
+            row.setdefault("status", AlertStatus.active.value)
+            items.append(Alert.model_validate(row))
         with self._lock:
             self._items = items
             self._loaded = True
@@ -90,8 +97,43 @@ class AlertService:
         ]
         self._ensure_loaded()
         with self._lock:
-            self._items = items
+            previous = {item.id: item for item in self._items}
+            preserved: list[Alert] = []
+            for alert in items:
+                old = previous.get(alert.id)
+                if old is not None:
+                    alert = alert.model_copy(
+                        update={
+                            "status": old.status,
+                            "acknowledgedAt": old.acknowledgedAt,
+                            "resolvedAt": old.resolvedAt,
+                        }
+                    )
+                preserved.append(alert)
+            self._items = preserved
             self._persist_unlocked()
+
+    def update_status(self, alert_id, status: AlertStatus) -> Alert | None:
+        self._ensure_loaded()
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            for index, item in enumerate(self._items):
+                if item.id != alert_id:
+                    continue
+                updates: dict = {"status": status}
+                if status == AlertStatus.acknowledged:
+                    updates["acknowledgedAt"] = now
+                    updates["resolvedAt"] = None
+                elif status == AlertStatus.resolved:
+                    updates["resolvedAt"] = now
+                elif status == AlertStatus.active:
+                    updates["acknowledgedAt"] = None
+                    updates["resolvedAt"] = None
+                updated = item.model_copy(update=updates)
+                self._items[index] = updated
+                self._persist_unlocked()
+                return updated
+        return None
 
     def list_alerts(
         self,

@@ -182,16 +182,8 @@ class ReportService:
             if report is None:
                 return None
             cnn = cnn_service.get_result(report_id)
-            updates: dict = {}
             if cnn is not None:
-                updates.update(
-                    {
-                        "cnn": cnn,
-                        "status": ReportStatus.analyzed,
-                        "updatedAt": datetime.now(timezone.utc),
-                    }
-                )
-            report = report.model_copy(update=updates) if updates else report
+                report = report.model_copy(update={"cnn": cnn})
         review = hitl_service.get_review(report_id)
         return report.model_copy(
             update={
@@ -199,6 +191,51 @@ class ReportService:
                 "needsReview": hitl_service.needs_review(report),
             }
         )
+
+    def update_status(self, report_id: UUID, status: ReportStatus) -> Report | None:
+        self._ensure_loaded()
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            report = self._reports.get(report_id)
+            if report is None:
+                return None
+            updated = report.model_copy(update={"status": status, "updatedAt": now})
+            self._reports[report_id] = updated
+            self._persist_unlocked()
+        return self.get_report(report_id)
+
+    def apply_cnn_status(self, report_id: UUID) -> None:
+        """Persist analyzed after CNN unless an officer already closed or rejected."""
+        self._ensure_loaded()
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            report = self._reports.get(report_id)
+            if report is None:
+                return
+            if report.status in {ReportStatus.rejected, ReportStatus.closed}:
+                return
+            self._reports[report_id] = report.model_copy(
+                update={"status": ReportStatus.analyzed, "updatedAt": now}
+            )
+            self._persist_unlocked()
+
+    def backfill_analyzed_from_cnn(self) -> None:
+        """Upgrade pre-0.1.3 queued/submitted rows that already have CNN results."""
+        self._ensure_loaded()
+        now = datetime.now(timezone.utc)
+        changed = False
+        with self._lock:
+            for report_id, report in list(self._reports.items()):
+                if report.status not in {ReportStatus.submitted, ReportStatus.queued}:
+                    continue
+                if cnn_service.get_result(report_id) is None:
+                    continue
+                self._reports[report_id] = report.model_copy(
+                    update={"status": ReportStatus.analyzed, "updatedAt": now}
+                )
+                changed = True
+            if changed:
+                self._persist_unlocked()
 
     def list_reports(self) -> list[Report]:
         self._ensure_loaded()

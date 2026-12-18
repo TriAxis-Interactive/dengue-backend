@@ -45,3 +45,15 @@ class Report(BaseModel):
 class ReportListResponse(BaseModel):
     items: list[Report]
     pagination: Pagination
+
+
+class ReportStatusPatch(BaseModel):
+    status: ReportStatus
+
+
+OFFICER_WRITABLE_REPORT_STATUSES = {
+    ReportStatus.analyzing,
+    ReportStatus.analyzed,
+    ReportStatus.rejected,
+    ReportStatus.closed,
+}

@@ -15,7 +15,13 @@ from app.models.hitl import (
     CnnLabelReviewCreate,
     CnnReviewExportResponse,
 )
-from app.models.report import Report, ReportListResponse, ReportStatus
+from app.models.report import (
+    OFFICER_WRITABLE_REPORT_STATUSES,
+    Report,
+    ReportListResponse,
+    ReportStatus,
+    ReportStatusPatch,
+)
 from app.services.hitl_service import hitl_service
 from app.services.report_service import report_service
 from app.services.s3_storage import PhotoStorageError
@@ -108,6 +114,34 @@ def get_report(reportId: UUID, _auth: UserAuth) -> Report:
             detail={"code": "not_found", "message": f"report {reportId} not found"},
         )
     return report
+
+
+@router.patch(
+    "/reports/{reportId}",
+    response_model=Report,
+    summary="Update citizen report status",
+    operation_id="updateReportStatus",
+)
+def update_report_status(
+    reportId: UUID,
+    body: ReportStatusPatch,
+    _auth: OfficerAuth,
+) -> Report:
+    if body.status not in OFFICER_WRITABLE_REPORT_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "validation_error",
+                "message": "status is not writable by officers",
+            },
+        )
+    updated = report_service.update_status(reportId, body.status)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "not_found", "message": f"report {reportId} not found"},
+        )
+    return updated
 
 
 @router.get(

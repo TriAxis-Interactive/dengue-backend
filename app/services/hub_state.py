@@ -12,6 +12,7 @@ from app.services.report_service import report_service
 def reload_hub_stores() -> None:
     report_service.reload()
     cnn_service.reload()
+    report_service.backfill_analyzed_from_cnn()
     forecasting_service.reload()
     hitl_service.reload()
     alert_service.reload()

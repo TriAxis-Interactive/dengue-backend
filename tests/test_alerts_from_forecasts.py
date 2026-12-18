@@ -47,6 +47,7 @@ def test_very_high_forecast_creates_critical_alert(
     assert "COL" in alert["title"] or "Colombo" in alert["title"]
     assert "14" in alert["title"] or "14" in alert["message"]
     assert alert["createdAt"].startswith("2026-12-10T06:00:00")
+    assert alert["status"] == "active"
 
 
 def test_high_forecast_creates_warning_and_filters(
