@@ -7,12 +7,15 @@ from pathlib import Path
 from typing import Any
 
 
-def read_json(path: Path, default: Any) -> Any:
-    if not path.is_file():
-        return default
+def read_json(path: Path, default: Any, *, strict: bool = False) -> Any:
+    """In strict mode only a missing file may initialize an empty store."""
     try:
         return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return default
     except (OSError, json.JSONDecodeError):
+        if strict:
+            raise
         return default
 
 

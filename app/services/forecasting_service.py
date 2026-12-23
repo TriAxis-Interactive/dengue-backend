@@ -1,6 +1,6 @@
 """Accept forecast batches from dengue-ml and hold them for later reads.
 
-Persistence is JSON under HUB_DATA_DIR (v1). Public GET shapes stay unchanged.
+Persistence is JSON under HUB_DATA_DIR or a PostgreSQL hub payload.
 """
 
 from __future__ import annotations
@@ -19,6 +19,15 @@ from app.services.json_store import read_json, write_json
 logger = logging.getLogger(__name__)
 
 
+class ForecastBatchError(ValueError):
+    """An issue conflicts with an existing receipt or predates the latest issue."""
+
+
+def _issue_time(value: datetime) -> datetime:
+    # Older clients could submit an offset-free timestamp; interpret it as UTC.
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
 @dataclass
 class StoredBatch:
     model_version: str
@@ -28,7 +37,7 @@ class StoredBatch:
 
 
 class ForecastingService:
-    """Thread-safe forecast store with JSON durability."""
+    """Serialize receipt checks and durable writes within a single hub process."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -38,32 +47,32 @@ class ForecastingService:
     def _path(self) -> Path:
         return Path(get_settings().hub_data_dir) / "forecasts.json"
 
-    def _ensure_loaded(self) -> None:
-        if not self._loaded:
-            self.reload()
-
     def reload(self) -> None:
+        with self._lock:
+            self._reload_unlocked()
+
+    def _reload_unlocked(self) -> None:
         payload = (
             load_payload("forecasts", {"batches": []})
             if postgres_enabled()
-            else read_json(self._path(), {"batches": []})
+            else read_json(self._path(), {"batches": []}, strict=True)
         )
         batches: list[StoredBatch] = []
-        for raw in payload.get("batches") or []:
-            items = [Forecast.model_validate(item) for item in raw.get("items") or []]
+        for raw in payload["batches"]:
+            items = [Forecast.model_validate(item) for item in raw["items"]]
             batches.append(
                 StoredBatch(
                     model_version=raw["model_version"],
-                    generated_at=datetime.fromisoformat(raw["generated_at"]),
+                    generated_at=_issue_time(datetime.fromisoformat(raw["generated_at"])),
                     received_at=datetime.fromisoformat(raw["received_at"]),
                     items=items,
                 )
             )
-        with self._lock:
-            self._batches = batches
-            self._loaded = True
+        # Pre-idempotency stores can end with an older retry.
+        self._batches = sorted(batches, key=lambda b: b.generated_at)
+        self._loaded = True
 
-    def _persist_unlocked(self) -> None:
+    def _persist_unlocked(self, batches: list[StoredBatch]) -> None:
         payload = {
             "batches": [
                 {
@@ -72,7 +81,7 @@ class ForecastingService:
                     "received_at": b.received_at.isoformat(),
                     "items": [i.model_dump(mode="json") for i in b.items],
                 }
-                for b in self._batches
+                for b in batches
             ]
         }
         if postgres_enabled():
@@ -81,18 +90,34 @@ class ForecastingService:
             write_json(self._path(), payload)
 
     def accept_batch(self, batch: ForecastBatch) -> int:
-        """Store a batch; return number of forecast items accepted."""
-        self._ensure_loaded()
-        received = datetime.now(timezone.utc)
-        stored = StoredBatch(
-            model_version=batch.modelVersion,
-            generated_at=batch.generatedAt,
-            received_at=received,
-            items=list(batch.items),
-        )
+        """Return the original count on exact retries, including historical ones."""
+        generated = _issue_time(batch.generatedAt)
+        issue = (batch.modelVersion, generated)
         with self._lock:
-            self._batches.append(stored)
-            self._persist_unlocked()
+            if not self._loaded:
+                self._reload_unlocked()
+            for previous in reversed(self._batches):
+                if previous.generated_at < generated:
+                    break
+                if (previous.model_version, previous.generated_at) != issue:
+                    continue
+                if previous.items != batch.items:
+                    raise ForecastBatchError(
+                        "Different items already accepted for this modelVersion and generatedAt"
+                    )
+                return len(previous.items)
+            if self._batches and generated < self._batches[-1].generated_at:
+                raise ForecastBatchError("generatedAt predates the latest accepted forecast")
+
+            stored = StoredBatch(
+                model_version=batch.modelVersion,
+                generated_at=generated,
+                received_at=datetime.now(timezone.utc),
+                items=[item.model_copy() for item in batch.items],
+            )
+            batches = [*self._batches, stored]
+            self._persist_unlocked(batches)
+            self._batches = batches
             total_batches = len(self._batches)
         logger.info(
             "Accepted forecast batch modelVersion=%s items=%d batches_stored=%d",
@@ -103,12 +128,13 @@ class ForecastingService:
         return len(batch.items)
 
     def latest_items(self) -> list[Forecast]:
-        """Return items from the most recently accepted batch (empty if none)."""
-        self._ensure_loaded()
+        """Return items from the newest issue (empty if none)."""
         with self._lock:
+            if not self._loaded:
+                self._reload_unlocked()
             if not self._batches:
                 return []
-            return list(self._batches[-1].items)
+            return [item.model_copy() for item in self._batches[-1].items]
 
     def list_forecasts(
         self,
