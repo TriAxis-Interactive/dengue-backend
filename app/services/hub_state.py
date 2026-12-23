@@ -16,5 +16,5 @@ def reload_hub_stores() -> None:
     forecasting_service.reload()
     hitl_service.reload()
     alert_service.reload()
-    if not alert_service.list_alerts():
-        alert_service.rebuild_from_forecasts()
+    # A crash after persisting forecasts can leave nonempty, outdated alerts.
+    alert_service.rebuild_from_forecasts()

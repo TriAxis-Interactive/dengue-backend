@@ -83,6 +83,10 @@ def seed_demo_hub() -> bool:
     for item in cnn_items:
         report_service.apply_cnn_status(item.reportId)
 
+    # An empty reports store does not imply an empty forecast history.
+    if forecasting_service.latest_items():
+        return True
+
     batch = ForecastBatch(
         modelVersion=FORECAST_MODEL,
         generatedAt=DEMO_GENERATED_AT,

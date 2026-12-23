@@ -53,7 +53,9 @@ Evidence: `app/api/endpoints/forecast.py`, `reports.py`, `health.py` · tests `t
 | `GET` | `/v1/internal/ml/cnn-reviews/export` | Export HITL reviews for retrain |
 | `GET` | `/v1/media/reports/{reportId}/photo` | Serve stored photo bytes to ML |
 
-Evidence: `app/api/endpoints/ml_forecasts.py`, `cnn.py`, `reports.py` · tests `tests/test_forecast.py`, `tests/test_cnn.py`, `tests/test_hitl.py`.
+Evidence: `app/api/endpoints/ml_forecasts.py`, `cnn.py`, `reports.py` · tests `tests/test_forecast.py`, `tests/test_forecast_retries.py`, `tests/test_cnn.py`, `tests/test_hitl.py`.
+
+Identical forecast retries are idempotent. A conflicting or older weekly batch is rejected so a later publication does not rewrite history. Public forecast reads stay on the existing OpenAPI contract.
 
 Auth: `Authorization: Bearer <SERVICE_TOKEN>` via `app/core/security.py` / `app/api/deps.py`.
 
